@@ -116,6 +116,10 @@
 .site-cover span svg {
   width: 16px;
 }
+.club-map .site-cover span {
+  color: var(--accent);
+  background: var(--surface);
+}
 .site-image {
   width: 100%;
   aspect-ratio: var(--ratio, 3/2);

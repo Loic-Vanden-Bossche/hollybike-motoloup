@@ -59,18 +59,25 @@ class EventCover extends StatelessWidget {
         ),
       ),
     );
-    Widget season() => image(
-      Event.imageProviderFromDateTimeAndImage(event.startDate),
-      unavailable,
+    // Apply the club treatment to the bundled artwork only. The photograph,
+    // its optional club fallback and the foreground keep their own colors.
+    Widget season() => ClubIllustration(
+      child: image(
+        Event.imageProviderFromDateTimeAndImage(event.startDate),
+        unavailable,
+      ),
     );
-    Widget clubPhoto() => fallback == null || fallback == event.image
+    Widget clubPhoto() =>
+        fallback == null || fallback.trim().isEmpty || fallback == event.image
         ? season()
         : image(CachedNetworkImageProvider(fallback), season);
-    final photo = event.image == null
+    final photo = event.image?.trim().isNotEmpty != true
         ? clubPhoto()
         : image(
             event.imageProvider,
-            club?.hasIdentity == true ? clubPhoto : unavailable,
+            c.isClub || fallback != null || club?.hasIdentity == true
+                ? clubPhoto
+                : unavailable,
           );
     final overlay = foreground;
     final content = overlay == null

@@ -1,3 +1,4 @@
+import { Picture } from "../theme/Picture";
 import { Payments } from "../voyage/Payments";
 import { download } from "../club/shared";
 import { apiResponseRaw } from "../utils/useApi";
@@ -155,7 +156,7 @@ function Expense(props: ExpenseProps) {
 					</div>
 				</div> }
 			<Modal title={"Justificatif"} visible={modal} setVisible={setModal}>
-				<img className={"rounded-xl"} alt={"Preuve d’achat"} src={props.expense.proof}/>
+				<Picture className={"rounded-xl"} alt={"Preuve d’achat"} src={props.expense.proof}/>
 			</Modal>
 		</div>
 	);

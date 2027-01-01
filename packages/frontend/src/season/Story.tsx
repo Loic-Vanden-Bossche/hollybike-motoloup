@@ -1,3 +1,4 @@
+import { Picture } from "../theme/Picture";
 import {
 	useState, useRef, useEffect,
 } from "preact/hooks";
@@ -190,7 +191,7 @@ function Editor({
 					<div className="hb-item" key={a.key}>
 						<div className="hb-between">
 							<div className="hb-row">
-								{ a.url && <img src={a.url} className="size-14 rounded-xl object-cover" alt={a.label} /> }
+								{ a.url && <Picture src={a.url} className="size-14 rounded-xl object-cover" alt={a.label} /> }
 								<div>
 									<strong>{ a.label }</strong>
 									<br />
@@ -307,7 +308,7 @@ function Editor({
 													disabled={pending || !selection.keys.includes(a.key) && selection.keys.length >= 32}
 													onChange={() => change({ keys: toggle(selection.keys, a.key) })}
 												/>
-												{ a.url && <img src={a.url} className="size-12 object-cover rounded-xl" alt={a.label} /> }
+												{ a.url && <Picture src={a.url} className="size-12 object-cover rounded-xl" alt={a.label} /> }
 												{ a.label }
 											</label>) }
 									</fieldset>
@@ -366,7 +367,7 @@ function Editor({
 }
 function Element({ asset }: { asset: Asset }) {
 	if (asset.kind === "photo" && asset.url) {
-		return <img src={asset.url} alt={asset.label} className="rounded-2xl max-h-60 max-w-full object-cover" />;
+		return <Picture src={asset.url} alt={asset.label} className="rounded-2xl max-h-60 max-w-full object-cover" />;
 	}
 	if (asset.kind === "track" && asset.lines?.length) {
 		return <Comparison still title={asset.label} current={asset.lines} />;

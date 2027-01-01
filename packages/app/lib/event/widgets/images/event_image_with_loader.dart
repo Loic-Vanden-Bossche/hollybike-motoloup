@@ -3,7 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../image/thumbnail.dart';
@@ -125,11 +125,12 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
                           },
                       errorWidget: (context, url, error) => Container(
                         color: scheme.primaryContainer.withValues(alpha: 0.58),
-                        child: const Center(
+                        child: Center(
                           child: Icon(
                             Icons.broken_image_outlined,
                             size: 42,
-                            color: CupertinoColors.systemGrey,
+                            color: scheme.secondary,
+                            semanticLabel: 'Photo indisponible',
                           ),
                         ),
                       ),
@@ -146,8 +147,9 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withValues(alpha: 0.00),
-                          Colors.black.withValues(alpha: 0.08),
+                          Colors.transparent,
+                          (scheme.isClub ? scheme.onSecondary : Colors.black)
+                              .withValues(alpha: .08),
                         ],
                       ),
                     ),
@@ -166,7 +168,7 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
                   ),
                 ),
               ),
-              // Selection teal overlay (fades in/out)
+              // Selection overlay (fades in/out)
               Positioned.fill(
                 child: IgnorePointer(
                   child: FadeTransition(
@@ -180,7 +182,7 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
                   ),
                 ),
               ),
-              // Border (animated between subtle and teal)
+              // Border (animated between subtle and selected)
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedContainer(
@@ -213,7 +215,7 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
                     ),
                     child: Icon(
                       Icons.check_rounded,
-                      color: scheme.primary,
+                      color: scheme.onSecondary,
                       size: 14,
                     ),
                   ),

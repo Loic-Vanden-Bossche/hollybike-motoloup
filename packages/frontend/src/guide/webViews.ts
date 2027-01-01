@@ -37,8 +37,8 @@ export const webViews: Record<string, GuideView[]> = {
 		},
 		{
 			image: "web-0206",
-			title: "Les deux commandes pour votre photo",
-			pins: [pin(3, 35.1, 38.8, 44.2, 15.6, "Choisissez votre fichier sous « Photo de profil », puis cliquez sur « Changer la photo ».")],
+			title: "Le casque par défaut aux couleurs du club",
+			pins: [pin(3, 32.4, 38.3, 51.8, 15, "Choisissez votre fichier sous « Photo de profil », puis cliquez sur « Changer la photo ».")],
 		},
 	],
 	"web-suppression": [

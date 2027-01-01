@@ -125,7 +125,7 @@ class _CarouselCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: _buildImage()),
+            Expanded(child: _buildImage(scheme)),
             if (showInfo) _buildInfo(context, scheme),
           ],
         ),
@@ -133,7 +133,7 @@ class _CarouselCard extends StatelessWidget {
     );
   }
 
-  Widget _buildImage() {
+  Widget _buildImage(ColorScheme scheme) {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
       child: LayoutBuilder(
@@ -148,16 +148,20 @@ class _CarouselCard extends StatelessWidget {
           ),
           fit: BoxFit.cover,
           placeholder: (context, url) => Container(
-            color: Colors.black12,
-            child: const Center(
-              child: CircularProgressIndicator(strokeWidth: 2),
+            color: scheme.primaryContainer,
+            child: Center(
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: scheme.secondary,
+              ),
             ),
           ),
           errorWidget: (context, url, error) => Container(
-            color: Colors.black12,
-            child: const Icon(
+            color: scheme.secondaryContainer,
+            child: Icon(
               Icons.broken_image_rounded,
-              color: Colors.white38,
+              color: scheme.onSecondaryContainer,
+              semanticLabel: 'Photo indisponible',
             ),
           ),
         ),

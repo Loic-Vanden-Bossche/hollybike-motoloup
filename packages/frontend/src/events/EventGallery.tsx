@@ -1,3 +1,4 @@
+import { Picture } from "../theme/Picture";
 /*
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
@@ -189,7 +190,7 @@ export function EventGallery(props: EventGalleryProps) {
 							className={"rounded-xl overflow-hidden aspect-square"}
 							onClick={() => setPreview(image)}
 						>
-							<img
+							<Picture
 								loading={"lazy"}
 								className={
 									"w-full h-full object-cover motion-safe:transition-transform motion-safe:hover:scale-105"
@@ -212,7 +213,7 @@ export function EventGallery(props: EventGalleryProps) {
 				width={"photo-dialog"}
 			>
 				{ preview &&
-					<img
+					<Picture
 						className={"rounded-xl max-h-[68dvh] w-full object-contain"}
 						src={preview.url}
 						alt={"Photo de la sortie"}

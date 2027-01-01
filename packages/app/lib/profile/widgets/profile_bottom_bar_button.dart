@@ -57,7 +57,7 @@ class ProfileBottomBarButton extends StatelessWidget {
               url: null,
               profilePictureKey: null,
               radius: size * 0.5,
-              isLoading: true,
+              isLoading: currentProfile is! ProfileLoadErrorEvent,
             ),
           );
         },

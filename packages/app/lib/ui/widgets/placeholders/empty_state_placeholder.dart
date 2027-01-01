@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EmptyStatePlaceholder extends StatelessWidget {
@@ -30,7 +31,12 @@ class EmptyStatePlaceholder extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        color: scheme.primaryContainer.withValues(alpha: 0.50),
+        color: scheme.primaryContainer.withValues(
+          alpha: scheme.isClub ? .9 : .5,
+        ),
+        border: scheme.isClub
+            ? Border.all(color: scheme.outlineVariant.withValues(alpha: .42))
+            : null,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -89,12 +95,22 @@ class _EmptyStateIconState extends State<_EmptyStateIcon>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
-    )..forward();
+    );
     _scale = CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
     _fade = CurvedAnimation(
       parent: _controller,
       curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (_controller.isDismissed) {
+      _controller.forward();
+    }
   }
 
   @override
@@ -112,7 +128,16 @@ class _EmptyStateIconState extends State<_EmptyStateIcon>
       height: 72,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: scheme.primaryContainer.withValues(alpha: 0.60),
+        color: scheme.isClub
+            ? null
+            : scheme.primaryContainer.withValues(alpha: .6),
+        gradient: scheme.isClub
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [scheme.secondaryContainer, scheme.tertiaryContainer],
+              )
+            : null,
         border: Border.all(
           color: scheme.secondary.withValues(alpha: 0.30),
           width: 1.5,
@@ -125,7 +150,11 @@ class _EmptyStateIconState extends State<_EmptyStateIcon>
           ),
         ],
       ),
-      child: Icon(widget.icon, size: 30, color: scheme.secondary),
+      child: Icon(
+        widget.icon,
+        size: 30,
+        color: scheme.isClub ? scheme.onSecondaryContainer : scheme.secondary,
+      ),
     );
     if (MediaQuery.disableAnimationsOf(context)) return badge;
     return FadeTransition(

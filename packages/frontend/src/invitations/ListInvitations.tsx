@@ -40,6 +40,8 @@ import {
 } from "../types/EUserScope.ts";
 import { Card } from "../components/Card/Card.tsx";
 import { Download } from "../icons/Download.tsx";
+import { clubTheme } from "../theme/palette";
+import { stillMark } from "../theme/Brand";
 
 export function ListInvitations() {
 	const { setAssociation } = useSideBar();
@@ -89,6 +91,9 @@ export function ListInvitations() {
 	const [modalQrCode, setModalQrCode] = useState(false);
 	const [qrClub, setQrClub] = useState<TAssociation>();
 	const [qrLogo, setQrLogo] = useState<string>();
+	const qrBrand = qrClub?.brand ?? (qrClub?.id === user?.association.id ? user?.association.brand : undefined);
+	const qrColors = useMemo(() => clubTheme(false, qrBrand).maps?.light, [qrBrand]);
+	const logo = qrLogo ?? (qrColors ? stillMark(qrColors) : "/logo.png?v=virage");
 	useEffect(() => {
 		const url = qrClub?.picture || qrClub?.brand?.images?.darkLogo;
 		if (!modalQrCode || !url) { return; }
@@ -250,13 +255,13 @@ export function ListInvitations() {
 					<div className={"bg-white p-4 rounded-xl"}>
 						<QRCodeSVG
 							bgColor={"#ffffff"}
-							fgColor={"#0a151c"}
+							fgColor={qrColors?.ink ?? "#0a151c"}
 							value={qrCode}
 							level={"Q"}
 							height={"min(54vw, 36dvh)"}
 							width={"min(54vw, 36dvh)"}
 							imageSettings={{
-								src: qrLogo ?? "/logo.png?v=virage",
+								src: logo,
 								height: 25,
 								width: 25,
 								excavate: true,
@@ -283,13 +288,13 @@ export function ListInvitations() {
 					<QRCodeCanvas
 						style={{ display: "none" }}
 						bgColor={"#ffffff"}
-						fgColor={"#0a151c"}
+						fgColor={qrColors?.ink ?? "#0a151c"}
 						value={qrCode}
 						level={"Q"}
 						size={500}
 						includeMargin={true}
 						imageSettings={{
-							src: qrLogo ?? "/logo.png?v=virage",
+							src: logo,
 							height: 100,
 							width: 100,
 							excavate: true,

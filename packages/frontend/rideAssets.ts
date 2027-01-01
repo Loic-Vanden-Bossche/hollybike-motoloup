@@ -17,13 +17,15 @@ export function rideAssets(): Plugin {
 	add("maplibre-license.txt");
 	files.set("/assets/fonts/Inter-Variable.ttf", fileURLToPath(new URL("../app/fonts/Inter-Variable.ttf", import.meta.url)));
 	for (const name of readdirSync(root + "fuel_brands")) {
-		if (/^[a-z0-9_-]+\.(svg|png)$/i.test(name)) add("fuel_brands/" + name);
+		if (/^[a-z0-9_-]+\.(svg|png|jpe?g)$/i.test(name)) add("fuel_brands/" + name);
 	}
 	const mime: Record<string, string> = {
 		js: "application/javascript",
 		css: "text/css",
 		html: "text/html",
 		png: "image/png",
+		jpg: "image/jpeg",
+		jpeg: "image/jpeg",
 		svg: "image/svg+xml",
 		txt: "text/plain",
 		ttf: "font/ttf",

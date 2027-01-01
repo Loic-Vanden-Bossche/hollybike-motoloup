@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/app_title.dart';
 
@@ -21,8 +22,9 @@ class AppBanner extends StatelessWidget {
                   color: Theme.of(context).colorScheme.onPrimary,
                 ),
               ),
-              image: const DecorationImage(
-                image: AssetImage("assets/images/wallpaper.jpg"),
+              image: DecorationImage(
+                colorFilter: Theme.of(context).colorScheme.illustrationFilter,
+                image: const AssetImage("assets/images/wallpaper.jpg"),
                 fit: BoxFit.none,
                 scale: 5,
                 repeat: ImageRepeat.repeatX,

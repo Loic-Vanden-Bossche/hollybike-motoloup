@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 
@@ -138,11 +139,20 @@ class JourneyToolsModal extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image(
-                    image: tool.icon,
-                    width: 40,
-                    height: 40,
-                    fit: BoxFit.cover,
+                  child: ClubIllustration(
+                    child: Image(
+                      image: tool.icon,
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          Icons.map_outlined,
+                          color: scheme.secondary,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -162,7 +172,7 @@ class JourneyToolsModal extends StatelessWidget {
                       Text(
                         tool.description,
                         style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.55),
+                          color: scheme.onPrimaryContainer,
                           fontSize: 11,
                           fontVariations: const [FontVariation.weight(450)],
                         ),

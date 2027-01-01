@@ -4,6 +4,8 @@
 */
 import 'dart:io';
 
+import 'package:hollybike/shared/widgets/profile_pictures/default_profile_picture.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture_container.dart';
@@ -32,6 +34,7 @@ class ProfilePicture extends StatelessWidget {
     );
 
     if (editMode) {
+      final c = Theme.of(context).colorScheme;
       return Stack(
         children: [
           HeroMode(
@@ -43,14 +46,18 @@ class ProfilePicture extends StatelessWidget {
           ),
           ProfilePictureContainer(
             size: size,
-            child: Container(color: Colors.black.withValues(alpha: 0.6)),
+            child: ColoredBox(
+              color: c.isClub
+                  ? c.secondary.withValues(alpha: .88)
+                  : Colors.black.withValues(alpha: .6),
+            ),
           ),
           ProfilePictureContainer(
             size: size,
             child: Center(
               child: Icon(
                 Icons.add_a_photo_outlined,
-                color: Colors.white,
+                color: c.isClub ? c.onSecondary : Colors.white,
                 size: size / 3,
               ),
             ),
@@ -75,22 +82,23 @@ class ProfilePicture extends StatelessWidget {
   }
 
   Widget _buildImage(int cacheWidth) {
+    final fallback = DefaultProfilePicture(size: size);
     if (file != null) {
       return Image.file(
         file!,
         cacheWidth: cacheWidth,
         frameBuilder: fadeImageFrame,
+        errorBuilder: (_, _, _) => fallback,
       );
     }
 
-    if (user.profilePicture == null) {
-      return Image.asset("assets/images/placeholder_profile_picture.jpg");
-    }
-
+    final source = user.profilePicture?.trim();
+    if (source == null || source.isEmpty) return fallback;
     return Image.network(
-      user.profilePicture!,
+      source,
       cacheWidth: cacheWidth,
       frameBuilder: fadeImageFrame,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }

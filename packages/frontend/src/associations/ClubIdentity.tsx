@@ -4,6 +4,7 @@ import {
 } from "preact/hooks";
 import { Button } from "../components/Button/Button";
 import { useTheme } from "../theme/context";
+import { useImageSource } from "../theme/Picture";
 import type {
 	TAssociation, ClubBrand,
 } from "../types/TAssociation";
@@ -35,19 +36,25 @@ export function ClubLogo({
 	compact?: boolean
 }) {
 	const { dark } = useTheme();
-	const [failed, setFailed] = useState<string[]>([]);
-	const full = dark && club.brand?.images?.darkLogo || club.picture || club.brand?.images?.darkLogo;
-	const badge = club.brand?.images?.compactLogo;
-	const url = (compact ? [badge, full] : [full, badge]).find(src => src && !failed.includes(src));
-	if (url) {
-		return <img className="club-logo" alt={club.name} src={url} onError={() => setFailed(items => [...items, url])}/>;
+	const images = club.brand?.images;
+	const light = club.picture || images?.logo;
+	const full = dark ? [images?.darkLogo, light] : [light, images?.darkLogo];
+	const badge = images?.compactLogo;
+	const image = useImageSource(...compact ? [badge, ...full] : [...full, badge]);
+	if (image.src) {
+		return <img key={image.src} {...image} className="club-logo" alt={club.name}/>;
 	}
 	return fallback ?? <span className="club-logo">{ club.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase() }</span>;
 }
 
-export function ClubBanner({ club }: { club: TAssociation }) {
-	const src = club.brand?.images?.cover;
-	return src ? <img key={src} className="club-cover" src={src} alt="" onError={e => e.currentTarget.hidden = true}/> : null;
+export function ClubBanner({
+	club, children,
+}: {
+	club: TAssociation,
+	children?: preact.ComponentChildren
+}) {
+	const image = useImageSource(club.brand?.images?.cover);
+	return image.src ? <img key={image.src} {...image} className="club-cover" alt=""/> : children ?? null;
 }
 
 export function ClubIdentity({

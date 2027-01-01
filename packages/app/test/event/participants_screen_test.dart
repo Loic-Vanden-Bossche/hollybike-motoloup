@@ -16,6 +16,7 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/participation/event_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
+import 'package:hollybike/shared/widgets/profile_pictures/default_profile_picture.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 import 'package:material_ui/material_ui.dart';
@@ -203,11 +204,11 @@ void main() {
       previewParticipants: api.members.take(4).toList(),
       callerParticipation: api.members[6].toEventCallerParticipation(),
     );
-    await tester.pumpWidget(
+    Future<void> render(ThemeData theme) => tester.pumpWidget(
       BlocProvider<EventParticipationBloc>(
         create: (_) => createBloc(api),
         child: MaterialApp(
-          theme: HollyTheme.dark,
+          theme: theme,
           home: RepaintBoundary(
             key: key,
             child: EventParticipationsScreen(
@@ -218,17 +219,39 @@ void main() {
         ),
       ),
     );
+    await render(HollyTheme.dark);
     await tester.pumpAndSettle();
     await tester.runAsync(
-      () => precacheImage(
-        const AssetImage('assets/images/placeholder_profile_picture.jpg'),
-        key.currentContext!,
-      ),
+      () => precacheImage(DefaultProfilePicture.asset, key.currentContext!),
     );
     await tester.pumpAndSettle();
     expect(find.text('16 inscrits · 15 affichés'), findsOneWidget);
     expect(find.text('Camille Roche'), findsOneWidget);
     await capture(tester, key, 'inscrits');
+    for (final mode in Brightness.values) {
+      final theme = HollyTheme.club(
+        mode,
+        mode == Brightness.dark
+            ? {'accent': '#D591FF', 'action': '#FF8EA3'}
+            : {'accent': '#782C92', 'action': '#A03056'},
+      );
+      await render(theme);
+      await tester.pumpAndSettle();
+      final images = tester.widgetList<DecoratedBox>(
+        find.descendant(
+          of: find.byType(DefaultProfilePicture),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(images.length, greaterThan(1));
+      for (final box in images) {
+        expect(
+          (box.decoration as BoxDecoration).image?.colorFilter,
+          theme.colorScheme.illustrationFilter,
+        );
+      }
+      await capture(tester, key, 'inscrits-club-${mode.name}');
+    }
     await tester.enterText(find.byType(TextField), 'elodie');
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();

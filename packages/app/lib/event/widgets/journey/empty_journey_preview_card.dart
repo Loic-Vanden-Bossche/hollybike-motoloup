@@ -5,7 +5,7 @@
 import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/theme/widgets/club_animation.dart';
 
 class EmptyJourneyPreviewCard extends StatelessWidget {
   final Event event;
@@ -42,13 +42,9 @@ class EmptyJourneyPreviewCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              SizedBox(
+              const SizedBox(
                 width: 72,
-                child: Lottie.asset(
-                  'assets/lottie/lottie_journey.json',
-                  animate: !MediaQuery.disableAnimationsOf(context),
-                  repeat: false,
-                ),
+                child: ClubAnimation(ClubArtwork.journey),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -68,7 +64,7 @@ class EmptyJourneyPreviewCard extends StatelessWidget {
                     Text(
                       'Créez un roadbook ou importez un tracé GPX',
                       style: TextStyle(
-                        color: scheme.onPrimary.withValues(alpha: 0.48),
+                        color: scheme.onPrimaryContainer,
                         fontSize: 11,
                         fontVariations: const [FontVariation.weight(500)],
                       ),

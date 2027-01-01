@@ -1,3 +1,4 @@
+import { EventCover } from "../theme/Picture";
 import { useState } from "preact/hooks";
 import {
 	Link, useSearchParams, useNavigate,
@@ -94,7 +95,7 @@ function Rides({
 		<section className="hb-stack">
 			{ next &&
 				<Card className="hb-stack">
-					{ next.image && <img className="rounded-2xl w-full h-36 object-cover" alt="" src={next.image} /> }
+					<EventCover event={next} className="rounded-2xl w-full h-36 object-cover"/>
 					<div className="hb-between">
 						<div className="hb-list">
 							<span className="hb-chip">

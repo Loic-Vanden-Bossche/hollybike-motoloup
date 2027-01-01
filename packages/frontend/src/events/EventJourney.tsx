@@ -12,6 +12,11 @@ import {
 } from "../club/RouteActions";
 import { useEventDecision } from "./EventDecision.tsx";
 import { useState } from "preact/hooks";
+import { previewMatrices } from "../theme/artwork";
+import {
+	Illustration, useImageSource,
+} from "../theme/Picture";
+import { MapPinOff } from "lucide-preact";
 import { toast } from "react-toastify";
 import { FileInput } from "../components/Input/FileInput.tsx";
 import { Card } from "../components/Card/Card.tsx";
@@ -27,27 +32,28 @@ import { TJourneyPartial } from "../types/TJourneyPartial.ts";
 import { TList } from "../types/TList.ts";
 
 function JourneyThumbnail({ journey }: { journey: TJourneyPartial }) {
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	const night = journey.preview_image;
 	const day = journey.preview_image_light;
-	const src = dark ? night || day : day || night;
-	if (!src) { return null; }
-	const fallback = dark ? day : night;
-
-	return <img
-		className={"mx-auto w-full max-w-[26.67rem] aspect-[5/3] rounded-xl object-contain"}
-		loading="lazy"
-		decoding="async"
-		width={1000}
-		height={600}
-		src={src}
-		alt={`Carte du trajet ${journey.name}`}
-		onError={({ currentTarget }) => {
-			if (fallback && currentTarget.getAttribute("src") !== fallback) {
-				currentTarget.src = fallback;
-			}
-		}}
-	/>;
+	const image = useImageSource(dark ? night : day, dark ? day : night);
+	const colors = palette.maps?.[dark ? "dark" : "light"];
+	if (!image.src) {
+		return night || day || colors ?
+			<span className="club-art inline-flex items-center gap-2 rounded-xl py-2 px-3 text-sm">
+				<MapPinOff aria-hidden size={18}/>Aperçu indisponible
+			</span> : null;
+	}
+	return (
+		<Illustration
+			image={image}
+			matrices={colors && previewMatrices(colors, image.src === night)}
+			className="mx-auto w-full max-w-[26.67rem] aspect-[5/3] rounded-xl object-contain"
+			lazy
+			alt={`Carte du trajet ${journey.name}`}
+		/>
+	);
 }
 
 interface Props {
@@ -210,7 +216,7 @@ export function EventJourney({
 					<h3 className={"font-semibold"}>{ step.position }. { step.name || step.journey.name }
 						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
 					</h3>
-					<JourneyThumbnail journey={step.journey}/>
+					<JourneyThumbnail key={step.journey.id} journey={step.journey}/>
 					{ step.journey.file && <FitDownload course={step.journey.id}/> }
 					{ step.journey.file && <RouteActions activity={step.activity} query={`event=${event.id}&step=${step.id}`}/> }
 					<p className={"flex flex-wrap items-baseline gap-x-2 gap-y-1"}>

@@ -50,7 +50,7 @@ export const web: Article[] = [
 		steps: [
 			"Ouvrez le menu à votre nom puis **Mon compte**. Vérifiez l’adresse e-mail affichée.",
 			"Renseignez le **Nom d’utilisateur** et, si vous le souhaitez, la **Fonction dans l’association**. Cliquez sur **Enregistrer mon profil**.",
-			"Pour la photo, choisissez un fichier JPEG, PNG ou WebP puis cliquez sur **Changer la photo**. Vérifiez le nouvel aperçu.",
+			"Le casque apparaît quand la photo est absente ou indisponible. Sous **Photo de profil**, choisissez un fichier JPEG, PNG ou WebP puis cliquez sur **Changer la photo**. Vérifiez le nouvel aperçu.",
 		],
 		tip: "Indiquer « trésorier » dans la fonction renseigne les autres membres. Seul un changement de rôle modifie les droits.",
 		keywords: "avatar pseudo identité photo profil mot de passe",
@@ -109,7 +109,7 @@ export const web: Article[] = [
 			"Dans **Identité du club**, choisissez **Personnaliser**.",
 			"Dans **Images**, ajoutez le **Logo principal** et, si nécessaire, un **Logo sombre**. Préférez un dessin simple pour le **Logo compact** des petits écrans. Ajustez chaque cadrage puis cliquez sur **Appliquer**.",
 			"Dans **Couleurs**, choisissez une palette, par exemple **Grenat**, ou réglez **Accent** et **Boutons**. Si vous réglez une seule couleur, elle sert aussi à l’autre réglage. **Virage** rétablit les couleurs de HollyBike.",
-			"Utilisez la lune ou le soleil en haut à droite pour vérifier les aperçus clair et sombre. Sur Android, l’accent colore aussi les fonds, les choix actifs et le tracé du guidage. Les gris légèrement colorés prennent une teinte plus vive, sans changer les valeurs saisies.",
+			"Utilisez la lune ou le soleil en haut à droite pour vérifier les aperçus clair et sombre. Vos couleurs s’appliquent aux fonds, aux choix actifs, aux tracés, au casque par défaut et aux illustrations des sorties sans photo. Les photos et logos que vous ajoutez gardent leurs couleurs. Les gris légèrement colorés prennent une teinte plus vive, sans changer les valeurs saisies.",
 			"Dans **Effet des boutons**, choisissez un effet, par exemple **Chrome · Reflet mobile**. Les reflets reprennent la couleur choisie dans **Boutons**. Choisissez **Aucun** pour le retirer.",
 			"Faites glisser le curseur **Intensité** de 0 à 100 %. À 0 %, l’effet reste sélectionné mais disparaît des boutons.",
 			"Appuyez sur **Voir la sortie** pour rejouer l’animation. Si votre appareil réduit les animations, l’aperçu reste fixe.",

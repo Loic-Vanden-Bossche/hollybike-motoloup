@@ -1,3 +1,4 @@
+import { Picture } from "../theme/Picture";
 import {
 	useState, useEffect,
 } from "preact/hooks";
@@ -326,7 +327,7 @@ export default function Garage() {
 							{ bikes.map(b =>
 								<Card key={b.id} className="hb-stack">
 									{ b.photo ?
-										<img
+										<Picture
 											alt={title(b)}
 											src={`data:image/jpeg;base64,${ b.photo}`}
 											className="object-cover w-full h-48 rounded-2xl"
@@ -637,7 +638,7 @@ function BikeEditor({
 				</div>
 				{ (image ?? bike?.photo) &&
 					<div className="hb-row">
-						<img
+						<Picture
 							alt="Aperçu"
 							className="rounded-xl w-32"
 							src={`data:image/jpeg;base64,${ image ?? bike?.photo}`}

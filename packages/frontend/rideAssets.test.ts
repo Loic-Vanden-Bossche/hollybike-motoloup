@@ -35,7 +35,13 @@ test("the production bundle contains each embedded tool and its local dependenci
 		}
 	}
 	expect(files.get("assets/fonts/Inter-Variable.ttf")?.length).toBeGreaterThan(0);
-	expect([...files.keys()].some(path => path.startsWith("assets/ride-tools/maps/fuel_brands/"))).toBe(true);
+	const base = rideToolPath.slice(1);
+	const brands = files.get(base + "fuel_brands.js")!.toString();
+	const badges = [...brands.matchAll(/\badd\(['"]([^'"]+\.[a-z]+)['"]/gi)];
+	expect(badges.length).toBeGreaterThan(0);
+	for (const [, file] of badges) {
+		expect(files.get(base + "fuel_brands/" + file)?.length, file).toBeGreaterThan(0);
+	}
 });
 
 test("club palettes also tint panels, navigation and charts", () => {

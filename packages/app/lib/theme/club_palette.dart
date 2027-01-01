@@ -100,6 +100,33 @@ extension ClubColors on ColorScheme {
       primaryFixed == secondary &&
       onPrimaryFixed == onSecondary &&
       primary != secondary;
+
+  // Full-screen photos always need a dark surround, even in light mode.
+  Color get photoBackdrop => !isClub
+      ? Colors.black
+      : brightness == Brightness.dark
+      ? surface
+      : onPrimary;
+  Color get photoInk => !isClub
+      ? Colors.white
+      : brightness == Brightness.dark
+      ? onPrimary
+      : primaryContainer;
+
+  /// Same treatment for background decorations and inline artwork. Filtering
+  /// at paint time keeps the image cache independent of the current account.
+  ColorFilter? get illustrationFilter {
+    if (!isClub) return null;
+    final dark = brightness == Brightness.dark;
+    return clubDuotone(
+      dark ? surface : onPrimary,
+      Color.lerp(
+        secondary,
+        dark ? onPrimary : primaryContainer,
+        dark ? .45 : .74,
+      )!,
+    );
+  }
 }
 
 class ClubIllustration extends StatelessWidget {
@@ -108,25 +135,15 @@ class ClubIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    if (!colors.isClub) return child;
-    final dark = colors.brightness == Brightness.dark;
-    return ColorFiltered(
-      colorFilter: clubDuotone(
-        dark ? colors.surface : colors.onPrimary,
-        Color.lerp(
-          colors.secondary,
-          dark ? colors.onPrimary : colors.primaryContainer,
-          .45,
-        )!,
-      ),
-      child: child,
-    );
+    final filter = Theme.of(context).colorScheme.illustrationFilter;
+    return filter == null
+        ? child
+        : ColorFiltered(colorFilter: filter, child: child);
   }
 }
 
 /// Replace the inks of a decorative drawing while keeping its lighting,
-/// transparency and motion. Never apply this to photos, logos or text.
+/// transparency and motion. Leave text and user-supplied media untouched.
 ColorFilter clubDuotone(Color shadow, Color light) {
   List<double> channel(double low, double high) {
     final range = high - low;

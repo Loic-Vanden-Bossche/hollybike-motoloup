@@ -346,3 +346,21 @@
 }
 .club-map .face { color: var(--base); box-shadow: 0 0 0 2px var(--base) }
 .club-map .companion::after { border-color: var(--base) }
+.club-map #moment, .club-map #viewer {
+  color: var(--ink);
+  background: var(--base);
+  border-color: var(--rim);
+}
+.club-map #moment .caption {
+  background: linear-gradient(transparent 30%, var(--haze) calc(100% - 32px), var(--base));
+}
+.club-map #viewer .viewerHead { background: linear-gradient(var(--haze), transparent) }
+.club-map #viewer .viewerFoot { background: linear-gradient(transparent, var(--haze)) }
+.club-map #viewer button, .club-map #counter {
+  background: var(--surface);
+  border-color: var(--rim);
+}
+.club-map #frame.pending::after { border-color: var(--rim); border-top-color: var(--accent) }
+.club-map #slideProgress { background: var(--accent) }
+.club-map #viewer #passage:not(:disabled) { background: var(--action); color: var(--actionInk) }
+.club-map #roster [aria-pressed='true'] i { color: var(--accentInk) }

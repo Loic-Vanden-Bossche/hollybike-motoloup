@@ -4,7 +4,7 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/profile/types/profile.dart';
-import 'package:hollybike/shared/widgets/async_renderer.dart';
+import 'package:hollybike/shared/widgets/profile_pictures/default_profile_picture.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/loading_profile_picture.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture.dart';
 
@@ -20,12 +20,14 @@ class FutureProfilePicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AsyncRenderer(
+    return FutureBuilder<Profile>(
       future: profile,
-      builder:
-          (profile) =>
-              ProfilePicture(user: profile.toMinimalUser(), size: size),
-      placeholder: LoadingProfilePicture(size: size),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return DefaultProfilePicture(size: size);
+        final value = snapshot.data;
+        if (value == null) return LoadingProfilePicture(size: size);
+        return ProfilePicture(user: value.toMinimalUser(), size: size);
+      },
     );
   }
 }

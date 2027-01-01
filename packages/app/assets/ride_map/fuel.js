@@ -752,7 +752,10 @@ function bind() {
   window.addEventListener('online', refresh);
 }
 function openFuel(track, options) {
-  if (options.palette) setRideClub(options.palette, $('app'), options.day);
+  if (options.palette) {
+    setFuelTheme(options.palette, $('app'), options.day);
+    $('reserve-hint').textContent = 'Les hachures de la jauge indiquent la réserve.';
+  }
   tour = track.points;
   guidance = !!options.guidance;
   startGuidance = !!options.startGuidance;

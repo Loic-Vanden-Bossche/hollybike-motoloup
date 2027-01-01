@@ -1,9 +1,37 @@
-import mark from "./holly-mark.svg";
+import { useEffect } from "preact/hooks";
+import mark from "./holly-mark.svg?raw";
+import { useTheme } from "./context";
+import { markUrl } from "./artwork";
+import type { MapColors } from "./palette";
+
+export function stillMark(colors: MapColors) {
+	return markUrl(mark, colors, true);
+}
+
+// Mounted only in the signed-in workspace. Public pages keep the site icon.
+export function useClubFavicon() {
+	const {
+		dark, palette,
+	} = useTheme();
+	const colors = palette.maps?.[dark ? "dark" : "light"];
+	useEffect(() => {
+		if (!colors) { return; }
+		const icon = document.createElement("link");
+		icon.rel = "icon";
+		icon.type = "image/svg+xml";
+		icon.href = stillMark(colors);
+		document.head.appendChild(icon);
+		return () => icon.remove();
+	}, [colors]);
+}
 
 export function Brand() {
+	const {
+		dark, palette,
+	} = useTheme();
 	return (
 		<span className={"brand"}>
-			<img src={mark} width={64} height={64} alt={""}/>
+			<img src={markUrl(mark, palette.maps?.[dark ? "dark" : "light"])} width={64} height={64} alt={""}/>
 			Holly<span>Bike</span>
 		</span>
 	);

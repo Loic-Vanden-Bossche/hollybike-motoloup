@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/widgets/brand.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,9 +112,10 @@ class ImagePickerSelectedImagesList extends StatelessWidget {
                   fit: purpose.document || purpose == PhotoPurpose.club
                       ? BoxFit.contain
                       : BoxFit.cover,
-                  errorBuilder: (_, _, _) => const Center(
+                  errorBuilder: (_, _, _) => Center(
                     child: Icon(
                       Icons.broken_image_outlined,
+                      color: scheme.secondary,
                       semanticLabel: 'Photo illisible',
                     ),
                   ),
@@ -128,10 +130,14 @@ class ImagePickerSelectedImagesList extends StatelessWidget {
                   ? 'Retirer la photo ${index + 1}'
                   : 'Retirer la photo',
               onPressed: () => onRemove(file),
-              icon: const CircleAvatar(
+              icon: CircleAvatar(
                 radius: 15,
-                backgroundColor: Colors.black87,
-                child: Icon(Icons.close_rounded, color: Colors.white, size: 18),
+                backgroundColor: scheme.photoBackdrop.withAlpha(222),
+                child: Icon(
+                  Icons.close_rounded,
+                  color: scheme.photoInk,
+                  size: 18,
+                ),
               ),
             ),
           ),
@@ -143,37 +149,44 @@ class ImagePickerSelectedImagesList extends StatelessWidget {
   Future<void> _inspect(BuildContext context, File file) => showDialog<void>(
     context: context,
     useSafeArea: false,
-    builder: (context) => Dialog.fullscreen(
-      backgroundColor: Colors.black,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          InteractiveViewer(
-            maxScale: 5,
-            child: Image(
-              image: ResizeImage(
-                FileImage(file),
-                width: 2048,
-                height: 2048,
-                policy: ResizeImagePolicy.fit,
-              ),
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Center(
-                child: Text(
-                  'Photo illisible',
-                  style: TextStyle(color: Colors.white),
+    builder: (context) {
+      final colors = Theme.of(context).colorScheme;
+      return Dialog.fullscreen(
+        backgroundColor: colors.photoBackdrop,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            InteractiveViewer(
+              maxScale: 5,
+              child: Image(
+                image: ResizeImage(
+                  FileImage(file),
+                  width: 2048,
+                  height: 2048,
+                  policy: ResizeImagePolicy.fit,
+                ),
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => Center(
+                  child: Text(
+                    'Photo illisible',
+                    style: TextStyle(color: colors.photoInk),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SafeArea(
-            child: Align(
-              alignment: Alignment.topRight,
-              child: CloseButton(color: Colors.white),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Material(
+                  color: colors.photoBackdrop.withAlpha(220),
+                  shape: const CircleBorder(),
+                  child: CloseButton(color: colors.photoInk),
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-    ),
+          ],
+        ),
+      );
+    },
   );
 }

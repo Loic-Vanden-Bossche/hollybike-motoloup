@@ -176,6 +176,8 @@ dialog p { color: var(--dim); font-size: 13px; line-height: 1.5; margin: 12px 0 
   box-shadow: 0 0 0 7px color-mix(in srgb, var(--action) 28%, transparent);
 }
 .club-map .cloud { fill: var(--muted); stroke: var(--base) }
+.club-map .pin.current .cloud { fill: var(--accentInk); stroke: var(--accent) }
+.club-map #sky svg { filter: drop-shadow(0 5px 8px var(--rim)) }
 .club-map #notice, .club-map #compare, .club-map [aria-pressed=true]:is(.mini,.choice) {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-color: var(--edge);

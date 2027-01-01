@@ -1,3 +1,4 @@
+import { EventCover } from "../theme/Picture";
 import { FitDownload } from "../season/FitDownload";
 import {
 	Link, Navigate, useLocation, useParams,
@@ -117,7 +118,7 @@ function Ride({ id }: { id: number }) {
 				</Button>
 			</div>
 			<Card className="hb-stack">
-				{ event.image && <img className="rounded-2xl w-full h-36 object-cover" alt="" src={event.image} /> }
+				<EventCover event={event} className="rounded-2xl w-full h-36 object-cover"/>
 				<div className="hb-between">
 					<span className="hb-chip">
 						{ practices[activity] } · { event.association.name }

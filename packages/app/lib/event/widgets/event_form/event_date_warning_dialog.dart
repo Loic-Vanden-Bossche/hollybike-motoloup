@@ -4,7 +4,7 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/theme/widgets/club_animation.dart';
 
 Future<void> showEventDateWarningDialog(BuildContext context, String message) {
   return showGlassConfirmationDialog(
@@ -15,11 +15,9 @@ Future<void> showEventDateWarningDialog(BuildContext context, String message) {
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Lottie.asset(
-          height: 150,
-          fit: BoxFit.cover,
-          'assets/lottie/lottie_calendar_error_animation.json',
-          repeat: false,
+        const SizedBox.square(
+          dimension: 150,
+          child: ClubAnimation(ClubArtwork.calendar),
         ),
         Text(message),
       ],

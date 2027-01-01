@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/widgets/journey/journey_modal.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
@@ -10,6 +11,80 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final sourceDark in [false, true]) {
+    testWidgets(
+      'Une seule vignette $sourceDark garde le tracé et l’arrivée du club',
+      (t) async {
+        final url = 'https://demo.invalid/club-$sourceDark';
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
+        canvas.drawColor(
+          Color(sourceDark ? 0xff55e1c3 : 0xff00695f),
+          BlendMode.src,
+        );
+        canvas.drawRect(
+          const Rect.fromLTWH(50, 0, 50, 60),
+          Paint()..color = Color(sourceDark ? 0xffff965a : 0xffb04416),
+        );
+        final picture = recorder.endRecording();
+        final image = picture.toImageSync(100, 60);
+        picture.dispose();
+        imageCache.putIfAbsent(
+          CachedNetworkImageProvider(url),
+          () => OneFrameImageStreamCompleter(
+            Future.value(ImageInfo(image: image)),
+          ),
+        );
+        final key = GlobalKey();
+        for (final mode in Brightness.values) {
+          final theme = HollyTheme.club(mode, {
+            'accent': '#a558cf',
+            'action': '#e57494',
+          });
+          await t.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              themeAnimationDuration: Duration.zero,
+              home: Center(
+                child: RepaintBoundary(
+                  key: key,
+                  child: SizedBox(
+                    width: 100,
+                    height: 60,
+                    child: JourneyImage(
+                      imageUrl: sourceDark ? url : null,
+                      lightImageUrl: sourceDark ? null : url,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await t.pumpAndSettle();
+          final layer =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final pixels = await t.runAsync(() async {
+            final result = await layer.toImage();
+            final data = await result.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            result.dispose();
+            return data!;
+          });
+          for (final (x, ink) in [
+            (25, theme.colorScheme.secondary),
+            (75, theme.colorScheme.copper),
+          ]) {
+            final offset = (30 * 100 + x) * 4;
+            expect(pixels!.getUint8(offset), closeTo(255 * ink.r, 2));
+            expect(pixels.getUint8(offset + 1), closeTo(255 * ink.g, 2));
+            expect(pixels.getUint8(offset + 2), closeTo(255 * ink.b, 2));
+          }
+        }
+      },
+    );
+  }
+
   testWidgets('The journey sheet keeps the full route and both endpoints', (
     tester,
   ) async {

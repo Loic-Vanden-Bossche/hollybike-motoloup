@@ -474,6 +474,8 @@ html.custom {
   --wash: color-mix(in srgb, var(--accent) 7%, transparent);
   --issue: var(--action);
 }
+.custom :is(input, textarea)::placeholder { color: var(--muted); opacity: 1 }
+.custom :is(input, textarea) { caret-color: var(--accent) }
 .custom #banner {
   background-image:
     repeating-radial-gradient(ellipse at bottom right, transparent 0 9px, #ffffff1a 10px, transparent 11px 19px),

@@ -81,6 +81,7 @@ small { font-weight: 560; font-size: clamp(11px,3vw,13px); display: block; color
 #fuel strong, #fuel i:first-child { color: var(--warm) }
 #fuel i:first-child { background: color-mix(in srgb, var(--warm) 12%, transparent) }
 #fuel img { background: #fff; object-fit: contain; padding: 4px }
+.club-map #fuel img { filter: url(#fuel-inks) }
 .stop i:last-child svg { width: 15px; color: var(--sub) }
 .stop:disabled i:last-child { visibility: hidden }
 footer { text-align: center; color: var(--sub); line-height: 1.2; padding: 6px 0 8px; font-size: clamp(8px,2.4vw,10px) }

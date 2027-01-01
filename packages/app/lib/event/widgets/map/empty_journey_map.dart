@@ -3,7 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/theme/widgets/club_animation.dart';
 
 class EmptyJourneyMap extends StatelessWidget {
   const EmptyJourneyMap({super.key});
@@ -16,12 +16,9 @@ class EmptyJourneyMap extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            SizedBox(
+            const SizedBox(
               height: 150,
-              child: Lottie.asset(
-                'assets/lottie/lottie_journey.json',
-                repeat: false,
-              ),
+              child: ClubAnimation(ClubArtwork.journey),
             ),
             const SizedBox(height: 16),
             Text(

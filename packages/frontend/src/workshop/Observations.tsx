@@ -1,3 +1,4 @@
+import { Picture } from "../theme/Picture";
 import {
 	useEffect, useState,
 } from "preact/hooks";
@@ -48,7 +49,7 @@ function Attachment({
 	if (error) { return <small>Fichier indisponible.</small>; }
 	if (!file) { return <small>Chargement…</small>; }
 	return media === "photo" ?
-		<img className="rounded-xl w-full max-h-80 object-contain" src={file} alt="Observation du passage" /> :
+		<Picture className="rounded-xl w-full max-h-80 object-contain" src={file} alt="Observation du passage" /> :
 		<audio className="w-full" controls src={file} />;
 }
 function Kind({

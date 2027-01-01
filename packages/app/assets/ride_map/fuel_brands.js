@@ -47,4 +47,28 @@ const FuelBrands = (() => {
     return brands.get(key(name)) || { name, logo: null };
   };
 })();
+
+// Keep the shapes and shading of the bundled station badges, even for opaque
+// JPEGs. Use one live filter per document so a day/night switch updates all
+// existing pins without reloading any images.
+function setFuelTheme(palette, root, light) {
+  setRideClub(palette, root, light);
+  if (!palette) return;
+  if (!root.querySelector('#fuel-inks')) {
+    root.insertAdjacentHTML('beforeend', `<svg aria-hidden="true" style="position:absolute;width:0;height:0;pointer-events:none">
+      <filter id="fuel-inks" color-interpolation-filters="sRGB">
+        <feColorMatrix type="saturate" values="0"/>
+        <feComponentTransfer>
+          <feFuncR type="table"/><feFuncG type="table"/><feFuncB type="table"/>
+        </feComponentTransfer>
+      </filter>
+    </svg>`);
+  }
+  const stops = [palette.ink, palette.accent, palette.base];
+  root.querySelectorAll('#fuel-inks feComponentTransfer > *').forEach((fn, channel) => {
+    const start = 1 + 2 * channel;
+    const values = stops.map(hex => parseInt(hex.slice(start, start + 2), 16) / 255);
+    fn.setAttribute('tableValues', values.join(' '));
+  });
+}
 if (typeof module !== 'undefined') module.exports = FuelBrands;

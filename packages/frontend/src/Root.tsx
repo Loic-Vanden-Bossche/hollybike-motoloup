@@ -4,7 +4,9 @@
 */
 import { WorkspaceScroll } from "./WorkspaceScroll.tsx";
 import { Header } from "./header/Header.tsx";
-import { Contours } from "./theme/Brand.tsx";
+import {
+	Contours, useClubFavicon,
+} from "./theme/Brand.tsx";
 import {
 	matchPath, Outlet, useLocation, useNavigate,
 } from "react-router-dom";
@@ -29,6 +31,7 @@ import {
 } from "./home/onboardingActions.ts";
 
 export function Root() {
+	useClubFavicon();
 	const { user } = useUser();
 	const location = useLocation();
 	const navigate = useNavigate();

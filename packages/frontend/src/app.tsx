@@ -352,7 +352,7 @@ export function App() {
 	return (
 		<main
 			style={theme.palette.variables}
-			className={clsx(themeDark && "dark", "fixed inset-0 w-full min-h-dvh overflow-x-hidden text-text")}
+			className={clsx(themeDark && "dark", theme.palette.maps && "club-theme", "fixed inset-0 w-full min-h-dvh overflow-x-hidden text-text")}
 		>
 			<RouterProvider router={ router } />
 			<ToastContainer

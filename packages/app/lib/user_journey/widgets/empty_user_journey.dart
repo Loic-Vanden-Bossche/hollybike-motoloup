@@ -4,7 +4,7 @@
 */
 import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/theme/widgets/club_animation.dart';
 
 class EmptyUserJourney extends StatelessWidget {
   final String? username;
@@ -33,13 +33,10 @@ class EmptyUserJourney extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           mainAxisSize: MainAxisSize.max,
           children: [
-            SizedBox(
+            const SizedBox(
               width: 58,
               height: 58,
-              child: Lottie.asset(
-                'assets/lottie/lottie_journey.json',
-                repeat: false,
-              ),
+              child: ClubAnimation(ClubArtwork.journey),
             ),
             const SizedBox(width: 10),
             Expanded(

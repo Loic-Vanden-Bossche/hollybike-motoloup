@@ -116,7 +116,7 @@ function liveStyle(day, track) {
 }
 function syncMapTheme(theme) {
   stage.day = theme.day;
-  setRideClub(stage.day ? theme.light : theme.dark, $('ride'), stage.day);
+  setFuelTheme(stage.day ? theme.light : theme.dark, $('ride'), stage.day);
   $('ride').classList.toggle('day', stage.day);
   if (!loaded) {
     if (!$('sketch').hidden) drawSketch();
@@ -576,7 +576,7 @@ function openRide(track, options) {
   stage = options.live;
   if (stage.free ? !stage.personal || track.points.length !== 0 : track.points.length < 2) return false;
   stage.day = options.day;
-  setRideClub(stage.day ? options.light : options.dark, $('ride'), stage.day);
+  setFuelTheme(stage.day ? options.light : options.dark, $('ride'), stage.day);
   $('crew').hidden = !!stage.personal;
   session = new LiveMetrics.Session(track.points, stage.free, !!stage.activity && stage.activity !== 'moto');
   $('fuel').hidden = session.cycling;

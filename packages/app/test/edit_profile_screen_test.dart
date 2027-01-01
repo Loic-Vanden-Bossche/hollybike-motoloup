@@ -10,6 +10,7 @@ import 'package:hollybike/profile/screens/edit_profile_screen.dart';
 import 'package:hollybike/profile/services/profile_repository.dart';
 import 'package:hollybike/profile/types/profile.dart';
 import 'package:hollybike/profile/widgets/edit_profile/update_password_modal.dart';
+import 'package:hollybike/shared/widgets/profile_pictures/default_profile_picture.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,6 +126,7 @@ void main() {
     WidgetTester t, {
     bool light = false,
     bool compact = false,
+    ThemeData? theme,
   }) async {
     final key = GlobalKey();
     repository = _Repository();
@@ -134,7 +136,7 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: Scaffold()));
     await t.runAsync(
       () => precacheImage(
-        const AssetImage('assets/images/placeholder_profile_picture.jpg'),
+        DefaultProfilePicture.asset,
         t.element(find.byType(Scaffold)),
       ),
     );
@@ -149,7 +151,7 @@ void main() {
           ],
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: light ? HollyTheme.light : HollyTheme.dark,
+            theme: theme ?? (light ? HollyTheme.light : HollyTheme.dark),
             builder: (context, child) {
               final media = MediaQuery.of(context);
               return MediaQuery(
@@ -200,6 +202,27 @@ void main() {
   Future<void> back(WidgetTester t) async {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
+  }
+
+  for (final mode in Brightness.values) {
+    testWidgets('Photo de profil par défaut du club · ${mode.name}', (t) async {
+      final theme = HollyTheme.club(
+        mode,
+        mode == Brightness.dark
+            ? {'accent': '#939ca7', 'action': '#939aa5'}
+            : {'accent': '#445467', 'action': '#535f70'},
+      );
+      final key = await open(t, theme: theme);
+      final helmet = find.byType(DefaultProfilePicture);
+      expect(t.getSize(helmet), const Size.square(72));
+      final box = t.widget<DecoratedBox>(
+        find.descendant(of: helmet, matching: find.byType(DecoratedBox)),
+      );
+      final image = (box.decoration as BoxDecoration).image!;
+      expect(image.colorFilter, theme.colorScheme.illustrationFilter);
+      expect(image.colorFilter, isNotNull);
+      await capture(t, key, 'profil-club-${mode.name}');
+    });
   }
 
   for (final (name, light, compact) in [

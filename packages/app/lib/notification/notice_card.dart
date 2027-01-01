@@ -155,9 +155,11 @@ class NoticeMark extends StatelessWidget {
           if (ClubScope.brandedOf(context) case final club?)
             ClubLogo(club, size: 38)
           else
-            const CustomPaint(
-              size: Size.square(38),
-              painter: HollyMarkPainter(),
+            const ClubIllustration(
+              child: CustomPaint(
+                size: Size.square(38),
+                painter: HollyMarkPainter(),
+              ),
             ),
           Positioned(
             right: 0,

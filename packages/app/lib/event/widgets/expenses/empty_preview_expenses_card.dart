@@ -4,7 +4,7 @@
 */
 import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/theme/widgets/club_animation.dart';
 
 class EmptyPreviewExpensesCard extends StatelessWidget {
   final void Function()? onTap;
@@ -44,9 +44,9 @@ class EmptyPreviewExpensesCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  SizedBox(
+                  const SizedBox(
                     width: 72,
-                    child: Lottie.asset('assets/lottie/lottie_budget.json'),
+                    child: ClubAnimation(ClubArtwork.budget),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -66,7 +66,7 @@ class EmptyPreviewExpensesCard extends StatelessWidget {
                         Text(
                           'Appuyez pour ajouter des dépenses',
                           style: TextStyle(
-                            color: scheme.onPrimary.withValues(alpha: 0.48),
+                            color: scheme.onPrimaryContainer,
                             fontSize: 11,
                             fontVariations: const [FontVariation.weight(500)],
                           ),

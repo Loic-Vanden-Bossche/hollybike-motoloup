@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GradientLoadingPlaceholder extends StatefulWidget {
@@ -51,26 +52,27 @@ class _GradientLoadingPlaceholderState extends State<GradientLoadingPlaceholder>
 
   @override
   Widget build(BuildContext context) {
-    final tone = Theme.of(context).colorScheme.secondary;
+    final scheme = Theme.of(context).colorScheme;
+    final tone = scheme.secondary;
+    final base = tone.withValues(alpha: scheme.isClub ? .11 : .04);
+    final sheen = scheme.isClub
+        ? scheme.copper.withValues(alpha: .25)
+        : tone.withValues(alpha: .16);
+    final colors = [base, sheen, base];
     return AnimatedBuilder(
       animation: _controller,
-      builder: (context, _) {
+      child: widget.child,
+      builder: (context, child) {
         return Container(
-          constraints: widget.child == null
-              ? const BoxConstraints.expand()
-              : null,
+          constraints: child == null ? const BoxConstraints.expand() : null,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: _beginAlignment.value,
               end: _endAlignment.value,
-              colors: [
-                tone.withValues(alpha: .04),
-                tone.withValues(alpha: .16),
-                tone.withValues(alpha: .04),
-              ],
+              colors: colors,
             ),
           ),
-          child: widget.child,
+          child: child,
         );
       },
     );

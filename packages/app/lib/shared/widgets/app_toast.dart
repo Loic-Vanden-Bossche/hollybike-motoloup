@@ -7,7 +7,7 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/theme/widgets/club_animation.dart';
 import 'package:simple_animations/simple_animations.dart';
 
 class Toast {
@@ -34,18 +34,10 @@ class Toast {
     showCustomToast(
       context,
       message,
-      Theme.of(context).colorScheme.isClub
-          ? Icon(
-              Icons.check_circle_rounded,
-              color: Theme.of(context).colorScheme.secondary,
-              size: 30,
-            )
-          : Lottie.asset(
-              'assets/lottie/lottie_success_animation.json',
-              width: 30,
-              height: 30,
-              repeat: false,
-            ),
+      const SizedBox.square(
+        dimension: 30,
+        child: ClubAnimation(ClubArtwork.success),
+      ),
     );
   }
 

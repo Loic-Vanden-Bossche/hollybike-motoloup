@@ -26,7 +26,7 @@ function dashboard() {
     LiveMetrics: require('../assets/ride_map/live_metrics.js'),
     riders: new Map(),
   });
-  for (const asset of ['cartography', 'live']) {
+  for (const asset of ['cartography', 'fuel_brands', 'live']) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
   }
   context.initMap = () => {
@@ -42,6 +42,41 @@ function dashboard() {
   };
   return {element, context, actions, centers, open, fix};
 }
+
+test('one shared station filter follows club, day, night and reset without changing the brand', () => {
+  const {element, context, open} = dashboard();
+  const channels = [];
+  let filter, custom = false;
+  Object.assign(element('ride'), {
+    classList: { add() {}, toggle(name, on) { if (name === 'club-map') custom = on; } },
+    style: { setProperty() {}, removeProperty() {} },
+    querySelector: id => id === '#fuel-inks' && filter,
+    insertAdjacentHTML(_, markup) {
+      assert.equal(filter, undefined);
+      assert.match(markup, /id="fuel-inks"/);
+      assert.match(markup, /<feFuncR .*<feFuncG .*<feFuncB /);
+      filter = markup;
+    },
+    querySelectorAll: () => [0, 1, 2].map(i => ({
+      setAttribute(name, value) {
+        assert.equal(name, 'tableValues');
+        channels[i] = value.split(' ').map(v => Math.round(255 * Number(v)));
+      },
+    })),
+  });
+  open({personal: true, free: true});
+  assert.equal(filter, undefined);
+  const night = { base: '#123456', ink: '#fdecda', accent: '#cba987', surface: '#325476', action: '#ffeebb' };
+  context.syncMapTheme({day: false, dark: night});
+  assert.equal(custom, true);
+  assert.deepEqual(channels, [[0xfd, 0xcb, 0x12], [0xec, 0xa9, 0x34], [0xda, 0x87, 0x56]]);
+  const light = {...night, ink: night.base, base: night.ink, accent: '#abcdef'};
+  context.syncMapTheme({day: true, light});
+  assert.deepEqual(channels, [[0x12, 0xab, 0xfd], [0x34, 0xcd, 0xec], [0x56, 0xef, 0xda]]);
+  assert.equal(vm.runInContext("FuelBrands('Esso Express').name", context), 'Esso Express');
+  context.syncMapTheme({day: true});
+  assert.equal(custom, false);
+});
 
 test('only an explicit private free ride can boot without a track', () => {
   const {element, context, centers, open, fix} = dashboard();

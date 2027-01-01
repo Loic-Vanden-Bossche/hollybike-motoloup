@@ -99,8 +99,8 @@ export const members: Article[] = [
 		audience: "membre",
 		steps: [
 			"Ouvrez **Profil** puis **Modifier le profil**. Corrigez votre nom ou votre description.",
-			"Pour changer de portrait, touchez l’appareil photo sur l’avatar. Choisissez un cliché dans la galerie ou prenez une photo, puis enregistrez vos changements.",
-			"Pour modifier votre mot de passe, ouvrez **Sécurité** puis **Changer le mot de passe**. Saisissez l’ancien, le nouveau et sa confirmation.",
+			"Si votre photo manque ou ne se charge pas, un casque aux couleurs du club prend sa place. Touchez **Changer la photo**, choisissez un cliché ou prenez une photo, puis touchez **Enregistrer**. Votre photo garde ses couleurs.",
+			"Dans **Compte et sécurité**, touchez **Changer le mot de passe**. Saisissez l’ancien, le nouveau et sa confirmation.",
 			"De retour sur **Profil**, ouvrez la roue dentée. Choisissez **Clair**, **Sombre** ou **Système**. Les couleurs de votre club s’adaptent à ce choix. Vous pouvez aussi régler les notifications et le carburant proposé pour vos recherches de stations.",
 		],
 		keywords: "changer nom avatar pseudo photo compte sombre clair thème apparence paramètres essence sp98",
@@ -400,7 +400,7 @@ export const members: Article[] = [
 		platform: "android",
 		audience: "organisateur",
 		steps: [
-			"Depuis **Groupe**, ouvrez la liste des **Inscrits**. Si la personne n’y figure pas, utilisez **Ajouter des membres**, recherchez son nom et vérifiez la sélection avant de toucher **Ajouter**.",
+			"Depuis **Groupe**, ouvrez la liste des **Inscrits**. Plusieurs personnes peuvent avoir le même casque par défaut. Vérifiez le nom. Si la personne n’y figure pas, utilisez **Ajouter des membres**, recherchez son nom et vérifiez la sélection avant de toucher **Ajouter**.",
 			"Dans la liste, ouvrez les trois points de cette personne, choisissez **Nommer organisateur de la sortie** et vérifiez le nom avant de confirmer.",
 			"Pour lui laisser sa place sans les droits de modification, utilisez **Retirer les droits d’organisation**. Son rôle sur la route reste inchangé.",
 			"Pour la désinscrire, utilisez **Retirer de la sortie**. Elle perdra sa place et son rôle sur la route. Si vous voulez aussi enlever ses droits en cas de réinscription, retirez-les en premier.",

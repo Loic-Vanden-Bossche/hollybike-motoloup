@@ -6,6 +6,7 @@ import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/image/type/event_image.dart';
@@ -71,6 +72,7 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
   @override
   Widget build(BuildContext context) {
     final currentImage = this.currentImage;
+    final colors = Theme.of(context).colorScheme;
 
     if (currentImage == null) {
       return Scaffold(
@@ -94,7 +96,11 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(color: Color.fromRGBO(0, 0, 0, _currentOverlayOpacity)),
+          ColoredBox(
+            color: colors.photoBackdrop.withValues(
+              alpha: _currentOverlayOpacity,
+            ),
+          ),
           Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: _onPointerDown,
@@ -209,13 +215,17 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
                         });
                       },
                       loadingBuilder: (context, event) {
-                        return const Center(child: CircularProgressIndicator());
+                        return Center(
+                          child: CircularProgressIndicator(
+                            color: colors.photoInk,
+                          ),
+                        );
                       },
                       errorBuilder: (context, error, stackTrace) {
-                        return const Center(
+                        return Center(
                           child: Text(
                             'Une erreur est survenue lors du chargement de l\'image',
-                            style: TextStyle(color: Colors.white),
+                            style: TextStyle(color: colors.photoInk),
                           ),
                         );
                       },

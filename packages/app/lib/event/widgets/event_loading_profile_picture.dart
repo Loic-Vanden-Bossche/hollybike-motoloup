@@ -3,9 +3,9 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:hollybike/shared/widgets/profile_pictures/default_profile_picture.dart';
+import 'package:hollybike/shared/widgets/profile_pictures/loading_profile_picture.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../shared/widgets/loading_placeholders/gradient_loading_placeholder.dart';
 
 class UserProfilePicture extends StatelessWidget {
   final String? url;
@@ -23,31 +23,12 @@ class UserProfilePicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final loadingPlaceHolder = CircleAvatar(
-      backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-      radius: radius,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(300.0),
-        child: const GradientLoadingPlaceholder(),
-      ),
-    );
-
-    if (isLoading) {
-      return loadingPlaceHolder;
-    }
-
-    final placeHolder = CircleAvatar(
-      radius: radius,
-      backgroundImage: Image.asset(
-        "assets/images/placeholder_profile_picture.jpg",
-      ).image,
-    );
-
-    if (url == null || url!.isEmpty) {
-      return placeHolder;
-    }
-
     final diameter = radius * 2;
+    final loading = LoadingProfilePicture(size: diameter);
+    if (isLoading) return loading;
+    final fallback = DefaultProfilePicture(size: diameter);
+    final source = url?.trim();
+    if (source == null || source.isEmpty) return fallback;
     return ClipOval(
       child: CachedNetworkImage(
         width: diameter,
@@ -56,9 +37,9 @@ class UserProfilePicture extends StatelessWidget {
         memCacheWidth: (diameter * MediaQuery.devicePixelRatioOf(context))
             .ceil(),
         cacheKey: profilePictureKey,
-        imageUrl: url!,
-        placeholder: (context, url) => loadingPlaceHolder,
-        errorWidget: (context, url, error) => placeHolder,
+        imageUrl: source,
+        placeholder: (context, url) => loading,
+        errorWidget: (context, url, error) => fallback,
       ),
     );
   }

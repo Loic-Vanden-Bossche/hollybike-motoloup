@@ -25,10 +25,9 @@ class EventDetailsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final date = event.startDate.toLocal();
     final c = Theme.of(context).colorScheme;
-    final shade = c.isClub
-        ? (c.brightness == Brightness.dark ? c.surface : c.onPrimary)
-        : const Color(0xff030d12);
+    final shade = c.isClub ? c.photoBackdrop : const Color(0xff030d12);
     final dateText = c.isClub ? c.onSecondary : Colors.white;
+    final titleInk = c.photoInk;
     final titleSize = MediaQuery.sizeOf(context).width < 350 ? 23.0 : 26.0;
     return EventCover(
       event: event,
@@ -68,7 +67,7 @@ class EventDetailsHeader extends StatelessWidget {
               decoration: BoxDecoration(
                 color: c.isClub ? c.secondary : const Color(0xb5102026),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white24),
+                border: Border.all(color: titleInk.withAlpha(61)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(
@@ -93,11 +92,16 @@ class EventDetailsHeader extends StatelessWidget {
             Text(
               event.name,
               style: TextStyle(
-                color: Colors.white,
+                color: titleInk,
                 fontSize: titleSize,
                 fontVariations: const [FontVariation.weight(760)],
                 height: 1.14,
-                shadows: const [Shadow(blurRadius: 10, color: Colors.black87)],
+                shadows: [
+                  Shadow(
+                    blurRadius: 10,
+                    color: c.isClub ? shade : Colors.black87,
+                  ),
+                ],
               ),
             ),
           ],

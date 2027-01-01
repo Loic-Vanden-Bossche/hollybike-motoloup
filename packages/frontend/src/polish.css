@@ -42,6 +42,34 @@ main.dark {
 }
 .brand span { color: var(--action); }
 .brand img { width: 1.8em; height: 1.8em; margin-right: .4em; flex: none; }
+.club-art,
+main.club-theme img[data-pending] {
+	color: var(--action);
+	background: radial-gradient(ellipse at 60% 48%, rgba(var(--color-copper),.18), transparent 58%),
+		linear-gradient(155deg, rgba(var(--color-teal),.18), transparent 80%), rgb(var(--color-mantle));
+}
+main.club-theme :is(input,textarea)::placeholder {
+	color: rgb(var(--color-subtext-0));
+	opacity: 1;
+}
+main.club-theme {
+	--toastify-color-light: rgb(var(--color-mantle));
+	--toastify-color-dark: rgb(var(--color-mantle));
+	--toastify-text-color-light: var(--ink);
+	--toastify-text-color-dark: var(--ink);
+	--toastify-color-info: var(--action);
+	--toastify-color-success: var(--action);
+	--toastify-color-warning: rgb(var(--color-copper));
+	--toastify-color-error: rgb(var(--color-copper));
+	--toastify-color-progress-light: var(--action);
+	--toastify-color-progress-dark: var(--action);
+}
+main.club-theme :is(.ride-dialog,.club-dialog)::backdrop {
+	background: rgba(var(--color-text),.48);
+}
+main.club-theme.dark :is(.ride-dialog,.club-dialog)::backdrop {
+	background: rgba(var(--color-crust),.78);
+}
 .login-view .brand { font-size: 1.95rem; }
 .theme-picker {
 	display: inline-flex;

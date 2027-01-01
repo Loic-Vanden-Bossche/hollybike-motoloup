@@ -1,3 +1,4 @@
+import { EventCover } from "../theme/Picture";
 import { Link } from "react-router-dom";
 import {
 	useEffect, useState,
@@ -7,7 +8,6 @@ import { Button } from "../components/Button/Button";
 import { EEventStatus } from "../types/EEventStatus";
 import type { TList } from "../types/TList";
 import type { TEvent } from "../types/TEvent";
-import { useUser } from "../user/useUser";
 import { useApi } from "../utils/useApi";
 import {
 	dateLabel, download,
@@ -45,12 +45,10 @@ export function ClubAgenda() {
 	const suggested = explore.data?.data?.find(e => e.status === EEventStatus.Scheduled);
 	const last = events.find(e => e.status === EEventStatus.Finished);
 	const item = live ?? next ?? suggested ?? last;
-	const club = useUser().user?.association;
-	const cover = item?.image || item && club?.id === item.association.id && club.brand?.images?.eventCover;
 	return (
 		<div className="hb-stack">
 			<Card className="hb-stack">
-				{ cover && <img className="w-full h-36 object-cover rounded-xl" src={cover} alt=""/> }
+				{ item && <EventCover event={item} className="w-full h-36 object-cover rounded-xl"/> }
 				<div className="hb-between">
 					{ item ?
 						<div className="hb-list">

@@ -73,8 +73,8 @@ export const memberViews: Record<string, GuideView[]> = {
 		},
 		{
 			image: "club-02-h01",
-			title: "Modifier votre fiche",
-			pins: [pin(2, 30, 19.2, 41.9, 4.4, "Touchez « Changer la photo » à côté du portrait."), pin(3, 3.8, 66.6, 91.9, 6.6, "Pour le mot de passe, descendez jusqu’à « Compte et sécurité ».")],
+			title: "Remplacer le casque par votre portrait",
+			pins: [pin(2, 30.5, 19.1, 41, 4.5, "Touchez « Changer la photo » à côté du casque."), pin(3, 4, 66.6, 92, 6.6, "Dans « Compte et sécurité », touchez « Changer le mot de passe ».")],
 		},
 		{
 			image: "club-02-i01",
@@ -350,8 +350,8 @@ export const memberViews: Record<string, GuideView[]> = {
 	coorganisateur: [
 		{
 			image: "club-07-d01",
-			title: "Dans la liste des inscrits",
-			pins: [pin(1, 2.7, 87.6, 94.6, 7.3, "Pour inscrire quelqu’un du club, touchez « Ajouter des membres »."), pin(2, 76.2, 29, 10.8, 5.3, "Pour modifier les droits d’une personne inscrite, touchez les trois points de sa ligne.")],
+			title: "Retrouver une personne dans les inscrits",
+			pins: [pin(1, 3.8, 88, 92.4, 6.4, "Pour inscrire quelqu’un du club, touchez « Ajouter des membres »."), pin(2, 76.2, 36.3, 10.8, 5.3, "Vérifiez le nom puis touchez les trois points de sa ligne pour modifier ses droits.")],
 		},
 		{
 			image: "club-04-b01",
