@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:dio/dio.dart';
 import 'package:hollybike/app/app_router.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/app/holly_link.dart';
@@ -26,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'event/visual_helpers.dart';
+import 'club_presets.dart';
 
 class _Profile extends Fake implements ProfileBloc {
   @override
@@ -34,10 +36,14 @@ class _Profile extends Fake implements ProfileBloc {
 
 class _Recovery extends Fake implements ProfileRepository {
   (String, String?)? request;
+  int count = 0;
+  Completer<void>? delivery;
 
   @override
   Future<void> resetPassword(String email, {String? host}) async {
     request = (email, host);
+    count++;
+    await delivery?.future;
   }
 }
 
@@ -78,31 +84,62 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
 
+  Future<GlobalKey> openLogin(
+    WidgetTester t, {
+    required _Auth auth,
+    required _Recovery recovery,
+    bool narrow = false,
+  }) async {
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeBloc(null);
+    addTearDown(theme.close);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = narrow ? const Size(320, 570) : const Size(390, 844);
+    addTearDown(t.view.reset);
+    final key = GlobalKey();
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: RepositoryProvider<ProfileRepository>.value(
+          value: recovery,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<AuthBloc>.value(value: auth),
+              BlocProvider<ThemeBloc>.value(value: theme),
+            ],
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: narrow
+                  ? HollyTheme.forClub(Brightness.dark, presetClub('grenat'))
+                  : HollyTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(narrow ? 1.65 : 1)),
+                child: child!,
+              ),
+              home: LoginScreen(onAuthSuccess: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    return key;
+  }
+
+  Future<void> tapVisible(WidgetTester t, Finder f) async {
+    await t.ensureVisible(f);
+    await t.pumpAndSettle();
+    await t.tap(f);
+  }
+
   testWidgets(
     'Connexion unique pendant la requête puis nouvel essai après échec',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final theme = ThemeBloc(null);
       final stream = StreamController<AuthState>.broadcast();
       final auth = _Auth()..responses = stream.stream;
       addTearDown(stream.close);
-      addTearDown(theme.close);
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<AuthBloc>.value(value: auth),
-            BlocProvider<ThemeBloc>.value(value: theme),
-          ],
-          child: MaterialApp(
-            theme: HollyTheme.light,
-            home: LoginScreen(onAuthSuccess: () {}),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+      final key = await openLogin(tester, auth: auth, recovery: _Recovery());
       await tester.enterText(
         find.byType(TextFormField).first,
         'demo@example.invalid',
@@ -123,11 +160,149 @@ void main() {
         const AuthFailure(message: 'Connexion refusée', authSession: null),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Connexion refusée'), findsOneWidget);
+      expect(find.text('Connexion refusée').hitTestable(), findsOneWidget);
+      await capture(tester, key, 'connexion-refus');
       await tester.tap(find.text('Se connecter'));
       expect(auth.submissions, 2);
     },
   );
+
+  testWidgets(
+    'Un refus de connexion devient visible après défilement sans exposer le mot de passe',
+    (t) async {
+      final stream = StreamController<AuthState>.broadcast();
+      final auth = _Auth()..responses = stream.stream;
+      addTearDown(stream.close);
+      final key = await openLogin(
+        t,
+        auth: auth,
+        recovery: _Recovery(),
+        narrow: true,
+      );
+      final fields = find.byType(TextFormField);
+      await t.enterText(fields.first, 'demo@club.invalid');
+      await t.enterText(fields.last, 'essai');
+      await tapVisible(t, find.byTooltip('Afficher le mot de passe'));
+      await t.pumpAndSettle();
+      await tapVisible(t, find.text('Se connecter'));
+      await t.pump();
+      expect(auth.submissions, 1);
+      stream.add(
+        const AuthFailure(
+          message: 'Adresse ou mot de passe incorrect.',
+          authSession: null,
+        ),
+      );
+      await t.pumpAndSettle();
+      final error = find.text('Adresse ou mot de passe incorrect.');
+      expect(error.hitTestable(), findsOneWidget);
+      expect(
+        t.widget<EditableText>(find.byType(EditableText).last).obscureText,
+        isTrue,
+      );
+      expect(
+        t.getSize(find.text('api.hollybike.chbrx.com')).height,
+        lessThan(40),
+      );
+      await capture(t, key, 'connexion-refus-club');
+      await t.enterText(fields.last, 'correction');
+      await t.pumpAndSettle();
+      expect(error, findsNothing);
+      stream.add(const AuthFailure(message: 'Autre compte', authSession: null));
+      await t.pumpAndSettle();
+      expect(find.text('Autre compte'), findsNothing);
+    },
+  );
+
+  for (final narrow in [false, true]) {
+    testWidgets(
+      'Réinitialisation en un envoi, panne puis reprise · compact $narrow',
+      (t) async {
+        final recovery = _Recovery()..delivery = Completer<void>();
+        final key = await openLogin(
+          t,
+          auth: _Auth(),
+          recovery: recovery,
+          narrow: narrow,
+        );
+        await t.enterText(
+          find.byType(TextFormField).first,
+          'membre@club.invalid',
+        );
+        await tapVisible(t, find.text('Mot de passe oublié ?'));
+        await t.pumpAndSettle();
+        final dialog = find.byType(ForgotPasswordModal);
+        final email = find
+            .descendant(of: dialog, matching: find.byType(EditableText))
+            .first;
+        final send = find.widgetWithText(FilledButton, 'Envoyer');
+        await t.ensureVisible(send);
+        await t.pumpAndSettle();
+        if (!narrow) await capture(t, key, 'recuperation-adresse');
+        final submit = t.widget<FilledButton>(send).onPressed!;
+        submit();
+        submit();
+        await t.pumpAndSettle();
+        expect(recovery.count, 1);
+        expect(t.widget<EditableText>(email).readOnly, isTrue);
+        if (!narrow) await capture(t, key, 'recuperation-envoi');
+        final req = RequestOptions(path: '/test');
+        recovery.delivery!.completeError(
+          DioException(
+            requestOptions: req,
+            response: Response(requestOptions: req, statusCode: 503),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.pump(const Duration(seconds: 5));
+        await t.pumpAndSettle();
+        final unavailable = find.textContaining(
+          'Réinitialisation indisponible',
+        );
+        expect(unavailable.hitTestable(), findsOneWidget);
+        expect(t.widget<EditableText>(email).readOnly, isFalse);
+        expect(
+          t.widget<EditableText>(email).controller.text,
+          'membre@club.invalid',
+        );
+        await capture(
+          t,
+          key,
+          narrow ? 'recuperation-panne-club' : 'recuperation-panne',
+        );
+        await t.enterText(email, 'modifie@club.invalid');
+        await t.pumpAndSettle();
+        expect(unavailable, findsNothing);
+        recovery.delivery = Completer<void>();
+        await tapVisible(t, send);
+        await t.pumpAndSettle();
+        recovery.delivery!.completeError(StateError('Indisponible'));
+        await t.pumpAndSettle();
+        expect(
+          find.textContaining('Envoi impossible').hitTestable(),
+          findsOneWidget,
+        );
+        recovery.delivery = null;
+        await tapVisible(t, send);
+        await t.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(recovery.count, 3);
+        expect(recovery.request?.$1, 'modifie@club.invalid');
+        expect(t.testTextInput.isVisible, isFalse);
+        expect(
+          find.textContaining('Si un compte correspond').hitTestable(),
+          findsOneWidget,
+        );
+        await capture(
+          t,
+          key,
+          narrow ? 'recuperation-fin-club' : 'recuperation-fin',
+        );
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('last-login-email'), isNull);
+      },
+    );
+  }
 
   test('Les deux thèmes conservent le contraste du texte et des actions', () {
     for (final theme in [HollyTheme.light, HollyTheme.dark]) {

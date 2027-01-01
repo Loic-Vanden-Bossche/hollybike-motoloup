@@ -12,6 +12,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/app/holly_link.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/widgets/auth_notice.dart';
 import 'package:hollybike/auth/services/auth_repository.dart';
 import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
@@ -49,7 +50,6 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _submitting = false;
   SignupFailure? _failure;
   RidePause? _paused;
-  final _errorKey = GlobalKey();
   late Future<InvitationPreview?> _preview = _loadPreview();
 
   Future<InvitationPreview?> _loadPreview() => context
@@ -153,10 +153,6 @@ class _SignupScreenState extends State<SignupScreen> {
         listener: (context, state) {
           if (_submitting && state is AuthFailure) {
             _paused?.offerRecovery(context, state.message);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final error = _errorKey.currentContext;
-              if (error != null) Scrollable.ensureVisible(error);
-            });
           }
           if (_submitting && (state is AuthFailure || state is AuthConnected)) {
             setState(() {
@@ -233,8 +229,7 @@ class _SignupScreenState extends State<SignupScreen> {
       return AuthPanel(
         child: Column(
           children: [
-            _buildErrorBanner(
-              context,
+            AuthNotice(
               invalid
                   ? 'Cette invitation est invalide ou a expiré. Demandez un nouveau lien au club.'
                   : 'Impossible de vérifier l’invitation. Vérifiez votre connexion.',
@@ -340,10 +335,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
           // Error banner
           if (error != null) ...[
-            KeyedSubtree(
-              key: _errorKey,
-              child: _buildErrorBanner(context, error.message),
-            ),
+            AuthNotice(error.message, key: ObjectKey(error)),
             if (error.suggestLogin)
               TextButton(onPressed: _login, child: const Text('Se connecter')),
             const SizedBox(height: 16),
@@ -520,44 +512,6 @@ class _SignupScreenState extends State<SignupScreen> {
     );
 
     return AuthPanel(child: formContent);
-  }
-
-  Widget _buildErrorBanner(BuildContext context, String error) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.error.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: scheme.error.withValues(alpha: 0.25),
-          width: 1,
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: RideSpacing.inset,
-        vertical: RideSpacing.gap,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.error_outline_rounded,
-            size: 16,
-            color: scheme.error.withValues(alpha: 0.80),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              error,
-              style: TextStyle(
-                color: scheme.error.withValues(alpha: 0.85),
-                fontSize: 13,
-                fontVariations: const [FontVariation.weight(500)],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   // ── Submit button ─────────────────────────────────────────────────────────

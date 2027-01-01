@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/widgets/auth_notice.dart';
 import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/login_dto.dart';
 import 'package:hollybike/auth/widgets/auth_server_field.dart';
@@ -52,6 +53,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
 
   bool _submitting = false;
+  String? _error;
+  bool _resetSent = false;
   RidePause? _paused;
 
   @override
@@ -109,7 +112,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _pendingHost = _hostController.text.trim();
       _pendingEmail = _emailController.text.trim();
 
-      setState(() => _submitting = true);
+      setState(() {
+        _submitting = true;
+        _error = null;
+        _resetSent = false;
+        _obscurePassword = true;
+      });
       _paused = RidePause.capture(context);
       final allowed = await prepareSessionChange(context);
       if (!mounted) return;
@@ -156,95 +164,107 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: scheme.primary,
       resizeToAvoidBottomInset: true,
-      body: BlocConsumer<AuthBloc, AuthState>(
+      body: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
-          if (_submitting && state is AuthFailure) {
+          if (_submitting && state is AuthFailure && state is! SignupFailure) {
             _paused?.offerRecovery(context, state.message);
-          }
-          if (_submitting && (state is AuthFailure || state is AuthConnected)) {
-            setState(() => _submitting = false);
+            setState(() {
+              _submitting = false;
+              _error = state.message;
+            });
           }
           if (state is AuthConnected) {
-            _saveLoginDefaults();
+            if (_submitting) _saveLoginDefaults();
+            setState(() => _submitting = false);
             widget.onAuthSuccess();
             if (widget.canPop) {
               context.router.maybePop();
             }
           }
         },
-        builder: (context, state) {
-          final isLoading = _submitting;
-          final error =
-              !_submitting && state is AuthFailure && state is! SignupFailure
-              ? state.message
-              : null;
-
-          return Stack(
-            children: [
-              const Positioned.fill(child: RideBackdrop()),
-              // ── Scrollable content ────────────────────────────────────────
-              SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: ConstrainedBox(
-                        // constraints.maxHeight shrinks when the keyboard
-                        // appears (Scaffold resizeToAvoidBottomInset:true),
-                        // so the column naturally scrolls to keep form visible
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(height: 32),
-                            const HollyBrand(),
-                            const SizedBox(height: 24),
-                            _buildCard(context, isLoading, error),
-                            const SizedBox(height: RideSpacing.inset),
-                            const ThemePicker(),
-                            const SizedBox(height: 32),
-                          ],
-                        ),
+        child: Stack(
+          children: [
+            const Positioned.fill(child: RideBackdrop()),
+            // ── Scrollable content ────────────────────────────────────────
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: constraints.maxWidth < 360
+                          ? RideSpacing.gap
+                          : RideSpacing.section,
+                    ),
+                    child: ConstrainedBox(
+                      // constraints.maxHeight shrinks when the keyboard
+                      // appears (Scaffold resizeToAvoidBottomInset:true),
+                      // so the column naturally scrolls to keep form visible
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
                       ),
-                    );
-                  },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(height: 32),
+                          const HollyBrand(),
+                          const SizedBox(height: 24),
+                          _buildCard(context, _submitting),
+                          const SizedBox(height: RideSpacing.inset),
+                          const ThemePicker(),
+                          const SizedBox(height: 32),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            // ── canPop back button ────────────────────────────────────────
+            if (widget.canPop)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 12,
+                left: 16,
+                child: BackButton(
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.primaryContainer.withValues(
+                      alpha: .9,
+                    ),
+                    foregroundColor: scheme.onPrimary,
+                  ),
+                  onPressed: () => context.router.maybePop(),
                 ),
               ),
-
-              // ── canPop back button ────────────────────────────────────────
-              if (widget.canPop)
-                Positioned(
-                  top: MediaQuery.of(context).padding.top + 12,
-                  left: 16,
-                  child: BackButton(
-                    style: IconButton.styleFrom(
-                      backgroundColor: scheme.primaryContainer.withValues(
-                        alpha: .9,
-                      ),
-                      foregroundColor: scheme.onPrimary,
-                    ),
-                    onPressed: () => context.router.maybePop(),
-                  ),
-                ),
-            ],
-          );
-        },
+          ],
+        ),
       ),
     );
   }
 
-  // ── Logo area ─────────────────────────────────────────────────────────────
-
   // ── Glass card ────────────────────────────────────────────────────────────
 
-  Widget _buildCard(BuildContext context, bool isLoading, String? error) {
+  Widget _buildCard(BuildContext context, bool isLoading) {
     final scheme = Theme.of(context).colorScheme;
 
-    // Form content extracted to keep nesting readable
+    final floatLabels =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) > 18;
+    final labels = floatLabels
+        ? FloatingLabelBehavior.always
+        : FloatingLabelBehavior.auto;
+
     final formContent = Form(
       key: _formKey,
+      onChanged: () {
+        if (_error != null || _resetSent) {
+          setState(() {
+            _error = null;
+            _resetSent = false;
+          });
+        }
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -259,15 +279,21 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           const SizedBox(height: RideSpacing.section),
 
-          // ── Error banner ──────────────────────────────────────────────────
-          if (error != null) ...[
-            _buildErrorBanner(context, error),
-            const SizedBox(height: 16),
+          if (_error case final message?) ...[
+            AuthNotice(message),
+            const SizedBox(height: RideSpacing.inset),
+          ] else if (_resetSent) ...[
+            const AuthNotice(
+              'Si un compte correspond à l’adresse indiquée, vous recevrez un lien par e-mail.',
+              success: true,
+            ),
+            const SizedBox(height: RideSpacing.inset),
           ],
 
           // ── Email field ───────────────────────────────────────────────────
           TextFormField(
             controller: _emailController,
+            readOnly: isLoading,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
             textInputAction: TextInputAction.next,
@@ -286,13 +312,14 @@ class _LoginScreenState extends State<LoginScreen> {
                 size: 17,
                 color: scheme.onPrimaryContainer,
               ),
-            ),
+            ).copyWith(floatingLabelBehavior: labels),
           ),
           const SizedBox(height: RideSpacing.inset),
 
           // ── Password field ────────────────────────────────────────────────
           TextFormField(
             controller: _passwordController,
+            readOnly: isLoading,
             focusNode: _passwordFocus,
             obscureText: _obscurePassword,
             autofillHints: const [AutofillHints.password],
@@ -311,8 +338,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 tooltip: _obscurePassword
                     ? 'Afficher le mot de passe'
                     : 'Masquer le mot de passe',
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
+                onPressed: isLoading
+                    ? null
+                    : () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                 icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_off_rounded
@@ -321,7 +350,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   color: scheme.onPrimaryContainer,
                 ),
               ),
-            ),
+            ).copyWith(floatingLabelBehavior: labels),
           ),
           Align(
             alignment: Alignment.centerRight,
@@ -363,46 +392,6 @@ class _LoginScreenState extends State<LoginScreen> {
     return AuthPanel(child: formContent);
   }
 
-  // ── Error banner ──────────────────────────────────────────────────────────
-
-  Widget _buildErrorBanner(BuildContext context, String error) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.error.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: scheme.error.withValues(alpha: 0.25),
-          width: 1,
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: RideSpacing.inset,
-        vertical: RideSpacing.gap,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.error_outline_rounded,
-            size: 16,
-            color: scheme.error.withValues(alpha: 0.80),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              error,
-              style: TextStyle(
-                color: scheme.error.withValues(alpha: 0.85),
-                fontSize: 13,
-                fontVariations: const [FontVariation.weight(500)],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ── Submit button ─────────────────────────────────────────────────────────
 
   Widget _buildSubmitButton(BuildContext context, bool isLoading) {
@@ -427,8 +416,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ── Dialogs ───────────────────────────────────────────────────────────────
 
-  void _showForgotPasswordModal(BuildContext context) {
-    showDialog<void>(
+  Future<void> _showForgotPasswordModal(BuildContext context) async {
+    // Keep the keyboard closed when the dialog restores the login route.
+    FocusScope.of(context).focusedChild?.unfocus();
+    setState(() {
+      _obscurePassword = true;
+      _resetSent = false;
+    });
+    final sent = await showDialog<bool>(
       context: context,
       builder: (_) => ForgotPasswordModal(
         formatHostFromInput: _formatHostFromInput,
@@ -436,6 +431,12 @@ class _LoginScreenState extends State<LoginScreen> {
         initialEmail: _emailController.text.trim(),
       ),
     );
+    if (sent == true && mounted) {
+      setState(() {
+        _error = null;
+        _resetSent = true;
+      });
+    }
   }
 
   Future<void> _signupLinkDialogBuilder(BuildContext context) {
