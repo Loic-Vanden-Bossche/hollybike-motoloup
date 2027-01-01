@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auto/auto_rescue.dart';
@@ -19,10 +20,18 @@ import 'package:hollybike/profile/rider/atlas_sketch.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart'
+    show Permission, PermissionStatus;
 
+import 'club_presets.dart';
 import 'event/visual_helpers.dart';
 import 'rescue_network_test.dart' show plan, start;
-import 'roll_call_test.dart' show NoGps;
+import 'roll_call_test.dart' show MovingGps, NoGps;
+
+class _DisabledGps extends NoGps {
+  @override
+  Future<bool> isLocationServiceEnabled() async => false;
+}
 
 void main() {
   loadVisualFonts();
@@ -191,9 +200,15 @@ void main() {
     expect(guide.original, same(original));
   });
 
-  Future<GlobalKey> show(WidgetTester t, Widget child) async {
+  Future<GlobalKey> show(
+    WidgetTester t,
+    Widget child, {
+    Size size = const Size(390, 844),
+    double scale = 1,
+    ThemeData? theme,
+  }) async {
     t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(390, 844);
+    t.view.physicalSize = size;
     addTearDown(t.view.reset);
     final gps = GeolocatorPlatform.instance;
     GeolocatorPlatform.instance = NoGps();
@@ -203,7 +218,12 @@ void main() {
       RepaintBoundary(
         key: key,
         child: MaterialApp(
-          theme: HollyTheme.dark,
+          theme: theme ?? HollyTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
           debugShowCheckedModeBanner: false,
           home: child,
         ),
@@ -283,6 +303,108 @@ void main() {
     await capture(t, key, 'cols-autonomie');
   });
 
+  testWidgets('an unavailable GPS has an explicit recovery on a narrow phone', (
+    t,
+  ) async {
+    final key = await show(
+      t,
+      DeviceTrial(library: library),
+      size: const Size(320, 640),
+      scale: 1.9,
+      theme: HollyTheme.forClub(Brightness.light, presetClub('glacier')),
+    );
+    final start = find.text('Tester le mode économe');
+    await waitFor(t, 'Aucune mesure exploitable sur ce téléphone.');
+    await t.ensureVisible(start);
+    await t.pumpAndSettle();
+    await t.tap(start);
+    await t.pumpAndSettle();
+    GeolocatorPlatform.instance = _DisabledGps();
+    await t.ensureVisible(find.text('Je suis à l’arrêt'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Je suis à l’arrêt'));
+    await t.pumpAndSettle();
+    final warning = find.textContaining(
+      'Autorisez la localisation et activez le GPS',
+    );
+    expect(warning, findsOneWidget);
+    await t.ensureVisible(warning);
+    await t.pumpAndSettle();
+    await capture(t, key, 'cols-autonomie-compact');
+    t.view.physicalSize = const Size(640, 320);
+    await t.pumpAndSettle();
+    await t.ensureVisible(start);
+    await t.pumpAndSettle();
+    expect(start.hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'an active trial shows progress and can be cancelled without a result',
+    (t) async {
+      const notifications = MethodChannel(
+        'flutter.baseflow.com/permissions/methods',
+      );
+      const voice = MethodChannel('com.hollybike/guidance');
+      final messenger = t.binding.defaultBinaryMessenger;
+      var elapsed = 0;
+      messenger.setMockMethodCallHandler(
+        rescueDevice,
+        (call) async => call.method == 'space'
+            ? 2351000000
+            : {
+                'busy': false,
+                'plugged': false,
+                'percent': 80,
+                'elapsed': elapsed,
+                'dark': elapsed > 0,
+              },
+      );
+      messenger.setMockMethodCallHandler(voice, (call) async => true);
+      messenger.setMockMethodCallHandler(
+        notifications,
+        (call) async => {
+          Permission.notification.value: PermissionStatus.granted.index,
+        },
+      );
+      addTearDown(() {
+        for (final channel in [rescueDevice, voice, notifications]) {
+          messenger.setMockMethodCallHandler(channel, null);
+        }
+      });
+      final key = await show(t, DeviceTrial(library: library));
+      await waitFor(t, 'Aucune mesure exploitable sur ce téléphone.');
+      await t.tap(find.text('Tester le mode économe'));
+      await t.pumpAndSettle();
+      final gps = MovingGps();
+      GeolocatorPlatform.instance = gps;
+      addTearDown(gps.fixes.close);
+      await t.tap(find.text('Je suis à l’arrêt'));
+      await t.pumpAndSettle();
+      expect(find.text('Mesure en cours'), findsOneWidget);
+      final finish = find.ancestor(
+        of: find.text('Terminer la mesure'),
+        matching: find.bySubtype<FilledButton>(),
+      );
+      expect(t.widget<FilledButton>(finish).onPressed, isNull);
+      elapsed = 120000;
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.text('Durée · 2 min'), findsOneWidget);
+      expect(find.text('Voix testée écran éteint'), findsOneWidget);
+      await capture(t, key, 'cols-mesure');
+      elapsed = 300000;
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(t.widget<FilledButton>(finish).onPressed, isNotNull);
+      await t.tap(find.text('Annuler'));
+      await t.pumpAndSettle();
+      expect(find.text('Essai annulé.'), findsOneWidget);
+      expect(find.text('Dernière estimation'), findsNothing);
+      expect(gps.fixes.hasListener, isFalse);
+    },
+  );
+
   testWidgets('terrain panel lists the offline layers and their volume', (
     t,
   ) async {
@@ -326,7 +448,17 @@ void main() {
     await t.tap(find.byTooltip('Choisir les couches'));
     await t.pumpAndSettle();
     expect(find.text('Intersections'), findsOneWidget);
+    expect(find.textContaining('1,8 Mo'), findsOneWidget);
     await capture(t, key, 'cols-couches');
+    await t.tap(find.text('Intersections'));
+    for (int i = 0; i < 30 && layers.enabled.contains('junctions'); i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump();
+    }
+    expect(layers.enabled, isNot(contains('junctions')));
+    expect(layers.enabled, contains('contours'));
     await t.tap(find.text('Retour à la carte'));
     await t.pumpAndSettle();
     expect(find.text('Intersections'), findsNothing);
@@ -360,6 +492,13 @@ void main() {
       await waitFor(t, 'Rendez-vous sur place');
       expect(find.text(note.name), findsOneWidget);
       await capture(t, key, 'cols-rendez-vous');
+      expect(find.bySemanticsLabel('Code QR du rendez-vous'), findsOneWidget);
+      await t.pump(const Duration(minutes: 10));
+      await t.pumpAndSettle();
+      expect(find.bySemanticsLabel('Code QR du rendez-vous'), findsNothing);
+      expect(find.textContaining('Code expiré.'), findsOneWidget);
+      expect(find.textContaining('Code valable jusqu’à'), findsNothing);
+      await capture(t, key, 'cols-code-expire');
     },
   );
 }

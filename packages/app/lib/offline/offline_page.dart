@@ -1058,20 +1058,7 @@ class _SavedState extends State<_Saved> {
         ),
         const EventSectionTitle('Préparer le hors connexion'),
         if (p.steps.isNotEmpty)
-          Theme(
-            data: theme.copyWith(
-              cardTheme: theme.cardTheme.copyWith(
-                margin: EdgeInsets.zero,
-                color: c.primaryContainer,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: c.onPrimary.withValues(alpha: .10)),
-                ),
-              ),
-            ),
-            child: CoverageCard(key: ValueKey(p.dir.path), pack: p, library: l),
-          ),
+          CoverageCard(key: ValueKey(p.dir.path), pack: p, library: l),
         RideActions(
           children: [
             RideAction(

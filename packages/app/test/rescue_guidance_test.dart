@@ -16,6 +16,7 @@ import 'package:hollybike/offline/rescue/rescue_tools.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'club_presets.dart';
 import 'event/visual_helpers.dart';
 import 'rescue_network_test.dart' hide main;
 
@@ -185,16 +186,27 @@ void main() {
       isFalse,
     );
   });
-  Future<GlobalKey> show(WidgetTester t, Widget child) async {
+  Future<GlobalKey> show(
+    WidgetTester t,
+    Widget child, {
+    bool compact = false,
+  }) async {
     t.view.devicePixelRatio = 1;
-    t.view.physicalSize = const Size(390, 844);
+    t.view.physicalSize = compact ? const Size(320, 640) : const Size(390, 844);
     addTearDown(t.view.reset);
     final key = GlobalKey();
     await t.pumpWidget(
       RepaintBoundary(
         key: key,
         child: MaterialApp(
-          theme: HollyTheme.dark,
+          theme: compact
+              ? HollyTheme.forClub(Brightness.light, presetClub('glacier'))
+              : HollyTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(compact ? 2 : 1)),
+            child: child!,
+          ),
           debugShowCheckedModeBanner: false,
           home: Scaffold(
             appBar: AppBar(title: const Text('Le col des Prés')),
@@ -250,6 +262,25 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Voir les zones'), findsOneWidget);
       expect(await t.runAsync(() => RescueNetwork.file(pack).exists()), isTrue);
+      final heading = find.text('Couverture hors connexion');
+      await t.ensureVisible(heading);
+      await t.pumpAndSettle();
+      await t.tap(heading);
+      await t.pumpAndSettle();
+      expect(find.text('Voir les zones'), findsNothing);
+      await t.tap(heading);
+      await settleIo(t, 'Tester la couverture');
+      expect(find.text('Voir les zones'), findsOneWidget);
+      await t.ensureVisible(find.text('Voir les zones'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Voir les zones'));
+      await t.pumpAndSettle();
+      final gap = find.textContaining('Fond manquant').first;
+      await t.ensureVisible(gap);
+      await t.pumpAndSettle();
+      await t.tap(gap);
+      await t.pumpAndSettle();
+      expect(find.text('Voir tout le parcours').hitTestable(), findsOneWidget);
     },
   );
   testWidgets('local detours stay in the stopped navigation sheet', (t) async {
@@ -265,6 +296,7 @@ void main() {
         applied: () {},
       ),
     );
+    expect(find.text('Recalcul local indisponible'), findsNothing);
     await settleIo(t, 'Pauses');
     await t.tap(find.text('Pauses'));
     await t.pumpAndSettle();
@@ -272,8 +304,63 @@ void main() {
     await capture(t, key, 'cols-pauses');
     await t.tap(find.text('Chercher sur ce téléphone'));
     await settleIo(t, 'Ajouter la pause');
+    expect(find.text('PROPOSITIONS').hitTestable(), findsOneWidget);
     await t.ensureVisible(find.text('Ajouter la pause'));
     await t.pumpAndSettle();
     await capture(t, key, 'cols-detour');
   });
+
+  testWidgets(
+    'wide text on a compact phone keeps coverage and pause controls usable',
+    (t) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(rescueDevice, (call) async => 1000);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(rescueDevice, null),
+      );
+      final key = await show(
+        t,
+        CoverageCard(pack: pack, library: library),
+        compact: true,
+      );
+      await t.tap(find.text('Couverture hors connexion'));
+      await settleIo(t, 'Tester la couverture');
+      await t.ensureVisible(find.text('Tester la couverture'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Espace insuffisant.'), findsOneWidget);
+      expect(
+        t.widget<FilledButton>(find.byType(FilledButton).first).onPressed,
+        isNull,
+      );
+      await capture(t, key, 'coverage-narrow');
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final rider = GuideSession(plan())
+        ..accept(GuideFix(start, now, 4, 0, 0), now);
+      final stops = await show(
+        t,
+        RescueTools(
+          saved: GuidePack(library, pack),
+          session: rider,
+          changed: () {},
+          applied: () {},
+        ),
+        compact: true,
+      );
+      await settleIo(t, 'Pauses');
+      await t.ensureVisible(find.text('Pauses'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Pauses'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Chercher sur ce téléphone'));
+      await t.pumpAndSettle();
+      expect(find.text('CARBURANT'), findsOneWidget);
+      await capture(t, stops, 'stops-narrow');
+      await t.ensureVisible(find.text('Fontaine'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Fontaine'));
+      await t.pumpAndSettle();
+      expect(find.text('CARBURANT'), findsNothing);
+    },
+  );
 }

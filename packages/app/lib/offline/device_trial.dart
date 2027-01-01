@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/event/group/ride_group.dart' show StopCheck;
 import 'package:hollybike/event/group/signal_sheet.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/notification/permission.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart' show RideIconTile;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart'
@@ -117,6 +119,7 @@ class DeviceTrial extends StatefulWidget {
 
 class _DeviceTrialState extends State<DeviceTrial> {
   static const voice = MethodChannel('com.hollybike/guidance');
+  final _scroll = ScrollController();
   StreamSubscription<Position>? _gps;
   PowerSample? _start;
   Timer? _timer;
@@ -130,6 +133,7 @@ class _DeviceTrialState extends State<DeviceTrial> {
   static const _occupied =
       'Terminez le guidage ou le suivi en cours avant cet essai.';
   String? _result, _message;
+  bool _issue = false, _restoring = true;
   int? _bytes;
   File get _file => File('${widget.library.root.path}/phone-trial');
 
@@ -149,7 +153,7 @@ class _DeviceTrialState extends State<DeviceTrial> {
     } catch (_) {
       // The first trial has no estimate.
     }
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _restoring = false);
   }
 
   Future<PowerSample> _sample() async =>
@@ -212,6 +216,7 @@ class _DeviceTrialState extends State<DeviceTrial> {
       _dark = false;
       _heard = false;
       _start = first;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
       _gps =
           Geolocator.getPositionStream(
             locationSettings: AndroidSettings(
@@ -319,10 +324,11 @@ class _DeviceTrialState extends State<DeviceTrial> {
         );
       }
       final at = DateFormat('dd/MM/yyyy à HH:mm').format(DateTime.now());
-      _result =
+      final summary =
           '${range.low} à ${range.high} min au niveau mesuré de ${(now['percent'] as num).round()} % · $at';
-      await _file.writeAsString(jsonEncode({'summary': _result}), flush: true);
-      _end('Essai terminé. Vos réglages sont conservés.');
+      await _file.writeAsString(jsonEncode({'summary': summary}), flush: true);
+      _result = summary;
+      _end('Essai terminé. Vos réglages sont conservés.', issue: false);
     } catch (_) {
       _end('La mesure n’a pas pu être sauvegardée.');
     } finally {
@@ -330,14 +336,20 @@ class _DeviceTrialState extends State<DeviceTrial> {
     }
   }
 
-  void _end(String message) {
+  void _end(String message, {bool issue = true}) {
     _generation++;
     _timer?.cancel();
     _timer = null;
     _gps?.cancel();
     _gps = null;
     _start = null;
-    if (mounted) setState(() => _message = message);
+    if (mounted) {
+      setState(() {
+        _message = message;
+        _issue = issue;
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
   }
 
   @override
@@ -345,6 +357,7 @@ class _DeviceTrialState extends State<DeviceTrial> {
     _generation++;
     _timer?.cancel();
     _gps?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -356,83 +369,190 @@ class _DeviceTrialState extends State<DeviceTrial> {
         .where((p) => widget.event == null || p.id == widget.event)
         .fold<int>(0, (n, p) => n + p.size);
     final waiting = library.recordings.length;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Autonomie du téléphone')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+    final running = _start != null;
+    final c = theme.colorScheme;
+    final caption = theme.textTheme.bodySmall?.copyWith(
+      color: c.onPrimaryContainer,
+    );
+    final volume = NumberFormat('0.0', 'fr_FR').format(bytes / 1e6);
+
+    Widget fact(IconData icon, String text, {Color? color}) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Icon(icon, size: 20, color: color ?? c.secondary),
+        Expanded(
+          child: Text(text, style: TextStyle(color: color)),
+        ),
+      ],
+    );
+
+    return EventWorkspace(
+      title: 'Autonomie du téléphone',
+      body: SingleChildScrollView(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    Icon(
-                      Icons.battery_saver_outlined,
-                      color: theme.colorScheme.secondary,
-                      size: 36,
-                    ),
-                    Text(
-                      'Téléphone · GPS et voix',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    Text(
-                      _result ?? 'Aucune mesure exploitable sur ce téléphone.',
-                    ),
-                    const Text(
-                      'La batterie du vélo est indépendante. Le froid, la luminosité et le réseau peuvent modifier cette estimation.',
-                    ),
-                    if (_start == null) ...[
-                      const Text(
-                        'À l’arrêt, restez dehors au moins 5 minutes. Après le message vocal, verrouillez l’écran. Rouvrez HollyBike et terminez la mesure.',
-                      ),
-                      FilledButton(
-                        onPressed: _busy ? null : _begin,
-                        child: const Text('Tester le mode économe'),
-                      ),
-                    ] else ...[
-                      Text(
-                        '$_minutes min · GPS toutes les 2 s · voix ${_heard ? "testée" : "à vérifier"} · ${_signal.fixes} relevés écran éteint',
-                      ),
-                      FilledButton(
-                        onPressed: _busy ? null : _finish,
-                        child: const Text('Terminer la mesure'),
-                      ),
-                      TextButton(
-                        onPressed: () => _end('Essai annulé.'),
-                        child: const Text('Annuler'),
+            EventPanel(
+              highlighted: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  Row(
+                    spacing: 12,
+                    children: [
+                      const RideIconTile(Icons.battery_saver_outlined),
+                      Expanded(
+                        child: Text(
+                          running ? 'Mesure en cours' : 'GPS et voix',
+                          style: theme.textTheme.titleMedium,
+                        ),
                       ),
                     ],
-                    if (_message != null)
-                      Text(
-                        _message!,
-                        style: TextStyle(color: theme.colorScheme.secondary),
+                  ),
+                  if (_restoring)
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Lecture de la dernière mesure',
+                    )
+                  else if (running) ...[
+                    Text(
+                      'Durée · $_minutes min',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: c.secondary,
                       ),
-                    const Text(
-                      'Aucun trajet enregistré ni envoyé. Vos réglages ne changent pas.',
+                    ),
+                    LinearProgressIndicator(
+                      value: (_minutes / 5).clamp(0, 1),
+                      borderRadius: BorderRadius.circular(4),
+                      semanticsLabel: 'Durée minimale de 5 minutes',
+                    ),
+                    Text(
+                      _minutes < 5
+                          ? 'Verrouillez l’écran et restez à l’arrêt pendant au moins 5 minutes.'
+                          : 'Durée minimale atteinte. Vous pouvez prolonger l’essai si la batterie a peu baissé.',
+                    ),
+                    fact(
+                      Icons.gps_fixed_rounded,
+                      'GPS toutes les 2 s · ${_signal.fixes} relevés écran éteint',
+                    ),
+                    fact(
+                      Icons.volume_up_outlined,
+                      _heard
+                          ? 'Voix testée écran éteint'
+                          : 'Voix à vérifier écran éteint',
+                    ),
+                  ] else ...[
+                    if (_message case final message?)
+                      Semantics(
+                        liveRegion: true,
+                        child: fact(
+                          _issue
+                              ? Icons.info_outline_rounded
+                              : Icons.check_circle_outline_rounded,
+                          message,
+                          color: _issue ? c.error : c.secondary,
+                        ),
+                      ),
+                    if (_result case final summary?) ...[
+                      const EventSectionTitle('Dernière estimation'),
+                      Text(summary, style: theme.textTheme.titleMedium),
+                    ] else
+                      const Text('Aucune mesure exploitable sur ce téléphone.'),
+                    Text(
+                      'La batterie du vélo est indépendante. Le froid, la luminosité et le réseau peuvent modifier cette estimation.',
+                      style: caption,
                     ),
                   ],
-                ),
+                ],
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.storage_outlined),
-              title: Text(
-                _bytes == null
-                    ? 'Espace libre inconnu'
-                    : '${(_bytes! / 1e6).floor()} Mo libres',
-              ),
-              subtitle: Text(
-                'Cartes et tracés · ${(bytes / 1e6).toStringAsFixed(1)} Mo\nJournal local · prévoir environ 0,25 Mo par heure.',
+            EventPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  if (!running) ...[
+                    const EventSectionTitle('Essai à l’arrêt'),
+                    fact(
+                      Icons.power_off_outlined,
+                      'À l’extérieur, débranchez le téléphone et activez le GPS.',
+                    ),
+                    fact(
+                      Icons.phonelink_lock_rounded,
+                      'Après le message vocal, verrouillez l’écran et restez sur place.',
+                    ),
+                    fact(
+                      Icons.timer_outlined,
+                      'Après au moins 5 minutes, rouvrez HollyBike et terminez la mesure.',
+                    ),
+                  ],
+                  if (_busy)
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Vérification en cours',
+                    )
+                  else if (running) ...[
+                    FilledButton.icon(
+                      onPressed: _minutes < 5 ? null : _finish,
+                      icon: const Icon(Icons.check_rounded),
+                      label: const Text(
+                        'Terminer la mesure',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _end('Essai annulé.', issue: false),
+                      child: const Text('Annuler'),
+                    ),
+                  ] else
+                    FilledButton.icon(
+                      onPressed: _restoring ? null : _begin,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text(
+                        'Tester le mode économe',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  Text(
+                    'Aucun trajet enregistré ni envoyé. Vos réglages ne changent pas.',
+                    style: caption,
+                  ),
+                ],
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.route_outlined),
-              title: Text('Journaux sur le téléphone · $waiting'),
-              subtitle: const Text(
-                'Gérez les cartes et les journaux séparément dans Sorties hors connexion.',
+            const EventSectionTitle('Stockage local'),
+            EventPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Row(
+                    spacing: 12,
+                    children: [
+                      const RideIconTile(Icons.storage_outlined),
+                      Expanded(
+                        child: Text(
+                          _bytes == null
+                              ? 'Espace libre inconnu'
+                              : '${(_bytes! / 1e6).floor()} Mo libres',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  fact(Icons.map_outlined, 'Cartes et tracés · $volume Mo'),
+                  fact(
+                    Icons.route_outlined,
+                    'Journaux sur le téléphone · $waiting',
+                  ),
+                  Text(
+                    'Prévoyez environ 0,25 Mo par heure de journal. Gérez les cartes et les journaux séparément dans « Sorties hors connexion ».',
+                    style: caption,
+                  ),
+                ],
               ),
             ),
           ],

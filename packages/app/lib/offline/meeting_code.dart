@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -144,7 +145,10 @@ class _ShareMeetingState extends State<ShareMeeting> {
         );
         if (error != null) throw FormatException(error);
         await plan.track();
-        if (!_active || code.expires <= _now) return;
+        if (!_active) return;
+        if (code.expires <= _now) {
+          throw const FormatException('Code expiré. Demandez un nouveau code.');
+        }
         await _show(code, false);
       } else {
         final choices = plans.where((p) => p.published).toList();
@@ -207,67 +211,7 @@ class _ShareMeetingState extends State<ShareMeeting> {
 
   Future<void> _show(MeetingCode code, bool share) => showRideSheet<void>(
     context: context,
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      final expiry = DateFormat('HH:mm')
-          .format(DateTime.fromMillisecondsSinceEpoch(code.expires));
-      return SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            RideSheetHeader(
-              title: share
-                  ? 'Rendez-vous sur place'
-                  : 'Même copie sur les deux appareils',
-              icon: share
-                  ? Icons.qr_code_rounded
-                  : Icons.check_circle_outline_rounded,
-            ),
-            if (share)
-              Center(
-                child: Semantics(
-                  image: true,
-                  label: 'Code QR du rendez-vous',
-                  child: SizedBox(
-                    width: 264,
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: CustomPaint(painter: QrPainter(code.text)),
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-            Text(
-              code.place,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            SelectableText(code.label, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            Text(
-              'Code valable jusqu’à $expiry.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.secondary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Aucun partage de position. Seul le serveur confirme la publication au groupe.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+    builder: (_) => _MeetingResult(code: code, share: share),
   );
 
   @override
@@ -300,4 +244,111 @@ class _ShareMeetingState extends State<ShareMeeting> {
         ),
     ],
   );
+}
+
+class _MeetingResult extends StatefulWidget {
+  final MeetingCode code;
+  final bool share;
+  const _MeetingResult({required this.code, required this.share});
+
+  @override
+  State<_MeetingResult> createState() => _MeetingResultState();
+}
+
+class _MeetingResultState extends State<_MeetingResult> {
+  Timer? _timer;
+  bool _expired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final remaining =
+        widget.code.expires - DateTime.now().millisecondsSinceEpoch;
+    _expired = remaining <= 0;
+    if (!_expired) {
+      _timer = Timer(
+        Duration(milliseconds: remaining),
+        () => setState(() => _expired = true),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final code = widget.code, share = widget.share;
+    final expiry = DateFormat('HH:mm')
+        .format(DateTime.fromMillisecondsSinceEpoch(code.expires));
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RideSheetHeader(
+            title: share
+                ? 'Rendez-vous sur place'
+                : 'Même copie sur les deux appareils',
+            icon: share
+                ? Icons.qr_code_rounded
+                : Icons.check_circle_outline_rounded,
+          ),
+          if (share && !_expired)
+            Center(
+              child: Semantics(
+                image: true,
+                label: 'Code QR du rendez-vous',
+                child: SizedBox(
+                  width: 264,
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: CustomPaint(painter: QrPainter(code.text)),
+                  ),
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+          Text(
+            code.place,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SelectableText(code.label, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _expired
+                  ? (share
+                        ? 'Code expiré. Fermez cette fenêtre puis affichez un nouveau code.'
+                        : 'Code expiré. Demandez un nouveau code.')
+                  : 'Code valable jusqu’à $expiry.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: _expired
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.secondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Aucun partage de position. Seul le serveur confirme la publication au groupe.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

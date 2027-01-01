@@ -1,9 +1,12 @@
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../event/widgets/event_workspace.dart';
 import '../../fuel/fuel_repository.dart';
 import '../../journey/navigation/guide_session.dart';
 import '../../journey/navigation/guide_scene.dart';
+import '../../ui/widgets/modal/ride_sheet.dart';
 import '../guide_pack.dart';
 import 'network.dart';
 import 'preview.dart';
@@ -33,6 +36,7 @@ class _RescueToolsState extends State<RescueTools> {
   int get now => DateTime.now().millisecondsSinceEpoch;
   bool get ready => widget.saved.available && ride.localReady(now);
   late final info = NetworkInfo.read(widget.saved.pack);
+  final _result = GlobalKey();
   bool busy = false;
   String? issue;
   String grade = fuelTypes.first;
@@ -67,7 +71,7 @@ class _RescueToolsState extends State<RescueTools> {
       choices = [];
       busy = true;
       selected = section;
-      if (section == null) parts = [];
+      parts = [];
     });
     final pack = widget.saved.pack;
     try {
@@ -115,7 +119,15 @@ class _RescueToolsState extends State<RescueTools> {
     } catch (_) {
       if (mounted) issue = 'Lecture impossible. Testez la couverture dans la copie téléchargée.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final result = _result.currentContext;
+          if (result != null) {
+            Scrollable.ensureVisible(result, alignment: .1);
+          }
+        });
+      }
     }
   }
 
@@ -133,70 +145,72 @@ class _RescueToolsState extends State<RescueTools> {
     final extra = (choice.extraSeconds / 60).round();
     final date = DateFormat('dd/MM/yyyy').format(choice.checked);
     final back = mode == 'back';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 9,
-          children: [
-            Text(choice.name, style: Theme.of(context).textTheme.titleMedium),
-            Text(
-              choice.verified
-                  ? 'Données du $date'
-                  : 'Copie du $date · Vérification inconnue',
+    return EventPanel(
+      highlighted: route != null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 9,
+        children: [
+          Text(choice.name, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            choice.verified
+                ? 'Données du $date'
+                : 'Copie du $date · Vérification inconnue',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onPrimaryContainer,
             ),
-            if (route != null || choice.known.length > 1 || selected != null)
-              RescuePreview(
-                lines: [back ? choice.known : ride.original.path],
-                bypass: route?.path ?? [],
-                closed: selected?.path ?? [],
+          ),
+          if (route != null || choice.known.length > 1 || selected != null)
+            RescuePreview(
+              lines: [back ? choice.known : ride.original.path],
+              bypass: route?.path ?? [],
+              closed: selected?.path ?? [],
+            ),
+          if (route == null)
+            Text(
+              choice.problem ?? 'Liaison indisponible',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            )
+          else ...[
+            Text(
+              '${guideDistance(route.length)} · ≈ $minutes min${back ? '' : ' · ${extra >= 0 ? '+' : ''}$extra min sur le trajet'}',
+            ),
+            if (choice.skipped.isNotEmpty)
+              Text('Pauses sautées · ${choice.skipped.join(', ')}'),
+            if (back)
+              const Text(
+                'Aucune rupture ni restriction connue sur cette portion. Vérifiez les accès sur place.',
               ),
-            if (route == null)
-              Text(
-                choice.problem ?? 'Liaison indisponible',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              )
-            else ...[
-              Text(
-                '${guideDistance(route.length)} · ≈ $minutes min${back ? '' : ' · ${extra >= 0 ? '+' : ''}$extra min sur le trajet'}',
+            FilledButton(
+              onPressed: !ready || busy
+                  ? null
+                  : () {
+                      if (!ready ||
+                          !ride.followLocal(
+                            route,
+                            choice.target,
+                            now,
+                            retreat: back,
+                          )) {
+                        setState(
+                          () => issue =
+                              'La position a changé. Relancez le calcul.',
+                        );
+                        return;
+                      }
+                      widget.applied();
+                    },
+              child: Text(
+                mode == 'stop'
+                    ? 'Ajouter la pause'
+                    : back
+                    ? 'Guider jusqu’à l’embranchement'
+                    : 'Suivre cette liaison',
+                textAlign: TextAlign.center,
               ),
-              if (choice.skipped.isNotEmpty)
-                Text('Pauses sautées · ${choice.skipped.join(', ')}'),
-              if (back)
-                const Text(
-                  'Aucune rupture ni restriction connue sur cette portion. Vérifiez les accès sur place.',
-                ),
-              FilledButton(
-                onPressed: !ready || busy
-                    ? null
-                    : () {
-                        if (!ready ||
-                            !ride.followLocal(
-                              route,
-                              choice.target,
-                              now,
-                              retreat: back,
-                            )) {
-                          setState(
-                            () => issue =
-                                'La position a changé. Relancez le calcul.',
-                          );
-                          return;
-                        }
-                        widget.applied();
-                      },
-                child: Text(
-                  mode == 'stop'
-                      ? 'Ajouter la pause'
-                      : back
-                      ? 'Guider jusqu’à l’embranchement'
-                      : 'Suivre cette liaison',
-                ),
-              ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -205,17 +219,43 @@ class _RescueToolsState extends State<RescueTools> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final bike = ride.original.cycling;
+    final compact = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final text = Theme.of(context).textTheme;
     if (!widget.saved.available || ride.arrived) return const SizedBox.shrink();
     return FutureBuilder<NetworkInfo?>(
       future: info,
       builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator(
+            semanticsLabel: 'Lecture de la zone de secours',
+          );
+        }
         final data = snapshot.data;
         if (data == null && ride.blocked.isEmpty && !ride.local) {
-          return const ListTile(
-            leading: Icon(Icons.alt_route_rounded),
-            title: Text('Recalcul local indisponible'),
-            subtitle: Text(
-              'Téléchargez une zone de secours dans Couverture hors connexion.',
+          return EventPanel(
+            child: Row(
+              spacing: 12,
+              children: [
+                if (!compact) const RideIconTile(Icons.alt_route_rounded),
+                Expanded(
+                  child: Column(
+                    spacing: 6,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Recalcul local indisponible',
+                        style: text.titleSmall,
+                      ),
+                      Text(
+                        'Téléchargez une zone de secours dans Couverture hors connexion.',
+                        style: text.bodySmall?.copyWith(
+                          color: c.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -234,18 +274,17 @@ class _RescueToolsState extends State<RescueTools> {
           if (bike) 'charging': 'Recharge',
           'shelter': 'Abri',
         };
-        return Card(
-          margin: const EdgeInsets.symmetric(vertical: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: EventPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
                 Row(
                   children: [
-                    Icon(Icons.offline_bolt_outlined, color: c.secondary),
-                    const SizedBox(width: 8),
+                    const RideIconTile(Icons.offline_bolt_outlined),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Guidage hors connexion',
@@ -260,6 +299,7 @@ class _RescueToolsState extends State<RescueTools> {
                       : !inside
                       ? 'Hors zone de calcul'
                       : 'Version ${data!.version} · ${DateFormat('dd/MM/yyyy').format(data.saved)} · OpenStreetMap',
+                  style: text.bodySmall?.copyWith(color: c.onPrimaryContainer),
                 ),
                 if (ride.local)
                   OutlinedButton(
@@ -271,7 +311,7 @@ class _RescueToolsState extends State<RescueTools> {
                     child: const Text('Reprendre le tracé initial'),
                   )
                 else ...[
-                  SwitchListTile(
+                  RideSwitch(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Recalcul local automatique'),
                     subtitle: const Text(
@@ -296,13 +336,20 @@ class _RescueToolsState extends State<RescueTools> {
                   if (!ride.off && ride.connector == null)
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      title: const Text('Pauses'),
-                      leading: Icon(Icons.place_outlined, color: c.secondary),
-                      iconColor: c.secondary,
-                      collapsedIconColor: c.secondary,
+                      title: const Text(
+                        'Pauses',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      leading: compact
+                          ? null
+                          : const RideIconTile(Icons.place_outlined),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const EventSectionTitle('Type de pause'),
+                        const SizedBox(height: 4),
                         Wrap(
-                          spacing: 6,
+                          spacing: 8,
+                          runSpacing: compact ? 8 : 0,
                           children: [
                             for (final entry in labels.entries)
                               ChoiceChip(
@@ -321,9 +368,13 @@ class _RescueToolsState extends State<RescueTools> {
                               ),
                           ],
                         ),
-                        if (category == 'fuel')
+                        if (category == 'fuel') ...[
+                          const SizedBox(height: 8),
+                          const EventSectionTitle('Carburant'),
+                          const SizedBox(height: 4),
                           Wrap(
-                            spacing: 6,
+                            spacing: 8,
+                            runSpacing: compact ? 8 : 0,
                             children: [
                               for (final fuel in fuelTypes)
                                 ChoiceChip(
@@ -341,19 +392,27 @@ class _RescueToolsState extends State<RescueTools> {
                                 ),
                             ],
                           ),
-                        OutlinedButton(
+                        ],
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.search_rounded),
                           onPressed: enabled ? () => _calculate('stop') : null,
-                          child: const Text('Chercher sur ce téléphone'),
+                          label: const Text(
+                            'Chercher sur ce téléphone',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ],
                     ),
                   if (bike)
                     ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      title: const Text('Retour sur la trace'),
-                      leading: Icon(Icons.undo, color: c.secondary),
-                      iconColor: c.secondary,
-                      collapsedIconColor: c.secondary,
+                      title: const Text(
+                        'Retour sur la trace',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      leading: compact ? null : const RideIconTile(Icons.undo),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         OutlinedButton(
                           onPressed: enabled ? () => _calculate('back') : null,
@@ -365,15 +424,20 @@ class _RescueToolsState extends State<RescueTools> {
                     OutlinedButton.icon(
                       onPressed: enabled ? () => _calculate('parts') : null,
                       icon: const Icon(Icons.block_outlined),
-                      label: const Text('Conditions · Passage bloqué'),
+                      label: const Text(
+                        'Conditions · Passage bloqué',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   if (parts.isNotEmpty && selected == null) ...[
-                    const Text(
-                      'Sélectionnez les deux intersections qui délimitent le passage.',
+                    Text(
+                      'Choisissez le tronçon à éviter entre deux intersections.',
+                      key: _result,
                     ),
                     for (final part in parts)
                       ExpansionTile(
                         tilePadding: EdgeInsets.zero,
+                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                         title: Text(
                           part.name.isEmpty ? 'Tronçon du parcours' : part.name,
                         ),
@@ -385,6 +449,7 @@ class _RescueToolsState extends State<RescueTools> {
                             lines: [ride.original.path],
                             closed: part.path,
                           ),
+                          const SizedBox(height: 12),
                           FilledButton(
                             onPressed: enabled ? () => _bypass(part) : null,
                             child: const Text('Éviter ce tronçon'),
@@ -416,8 +481,18 @@ class _RescueToolsState extends State<RescueTools> {
                 ],
                 if (busy) const LinearProgressIndicator(),
                 if (issue != null)
-                  Text(issue!, style: TextStyle(color: c.error)),
-                for (final choice in choices) _choice(choice),
+                  Semantics(
+                    key: _result,
+                    liveRegion: true,
+                    child: Text(issue!, style: TextStyle(color: c.error)),
+                  ),
+                if (choices.isNotEmpty) ...[
+                  EventSectionTitle(
+                    choices.length == 1 ? 'Proposition' : 'Propositions',
+                    key: issue == null ? _result : null,
+                  ),
+                  for (final choice in choices) _choice(choice),
+                ],
               ],
             ),
           ),

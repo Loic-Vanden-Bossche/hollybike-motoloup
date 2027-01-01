@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'mountain_exit.dart';
 import 'pack.dart';
@@ -108,82 +111,95 @@ class LayerPanel extends StatefulWidget {
 }
 
 class _LayerPanelState extends State<LayerPanel> {
-  bool _busy = false, _failed = false;
+  bool _busy = false;
+  String? _error;
+
   Future<void> _toggle(String key, bool value) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
     try {
       await widget.layers.set(key, value);
       await widget.preview();
     } catch (_) {
-      _failed = true;
+      _error = widget.layers.enabled.contains(key) == value
+          ? 'Réglage enregistré. Rouvrez la carte pour actualiser l’aperçu.'
+          : 'Réglage non enregistré. Réessayez.';
     }
     if (mounted) setState(() => _busy = false);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _layer(String key, String label) {
     final layers = widget.layers;
+    final enabled = layers.enabled.contains(key);
     String size(int bytes) =>
-        '${(bytes / 1e6).toStringAsFixed(1)} Mo enregistrés';
-    return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
-        children: [
-          Text(
-            'Choisir les couches',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const Text(
-            'Aperçu sur la carte au zoom actuel. Réglages conservés pour cette pratique.',
-          ),
-          for (final (key, label) in layerChoices.entries.map(
-            (e) => (e.key, e.value),
-          ))
-            Builder(
-              builder: (ctx) {
-                final available = switch (key) {
-                  'junctions' => layers.junctionBytes > 0,
-                  'marks' => true,
-                  _ => layers.elevation,
-                };
-                return SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(label),
-                  subtitle: Text(switch (key) {
-                    'junctions' =>
-                      available
-                          ? '${size(layers.junctionBytes)} · zoom 12+'
-                          : 'Téléchargez la zone de calcul.',
-                    'marks' =>
-                      'Départ, arrivée et lieux enregistrés · 0 Mo de plus',
-                    'contours' =>
-                      available
-                          ? '50 ou 100 m · zoom 10+ · 0 Mo de plus'
-                          : 'Relief indisponible',
-                    _ =>
-                      available
-                          ? '${size(layers.reliefBytes)} · inclus dans la carte'
-                          : 'Complétez la carte hors connexion.',
-                  }),
-                  value: layers.enabled.contains(key),
-                  onChanged:
-                      _busy || !available && !layers.enabled.contains(key)
-                      ? null
-                      : (v) => _toggle(key, v),
-                );
-              },
-            ),
-          if (_failed) const Text('Réglage non enregistré. Réessayez.'),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Retour à la carte'),
-          ),
-        ],
+        '${(bytes / 1e6).toStringAsFixed(1).replaceFirst('.', ',')} Mo enregistrés';
+    final (icon, available, hint) = switch (key) {
+      'junctions' => (
+        Icons.alt_route_rounded,
+        layers.junctionBytes > 0,
+        layers.junctionBytes > 0
+            ? '${size(layers.junctionBytes)} · zoom 12+'
+            : 'Téléchargez la zone de calcul.',
       ),
+      'marks' => (
+        Icons.place_outlined,
+        true,
+        'Départ, arrivée et lieux enregistrés · 0 Mo de plus',
+      ),
+      'contours' => (
+        Icons.terrain_rounded,
+        layers.elevation,
+        layers.elevation
+            ? '50 ou 100 m · zoom 10+ · 0 Mo de plus'
+            : 'Relief indisponible',
+      ),
+      _ => (
+        Icons.landscape_outlined,
+        layers.elevation,
+        layers.elevation
+            ? '${size(layers.reliefBytes)} · inclus dans la carte'
+            : 'Complétez la carte hors connexion.',
+      ),
+    };
+    return RideSwitch(
+      leading: RideIconTile(icon),
+      title: Text(label),
+      subtitle: Text(hint),
+      value: enabled,
+      onChanged: _busy || !available && !enabled
+          ? null
+          : (v) => _toggle(key, v),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Choisir les couches',
+    icon: Icons.layers_outlined,
+    subtitle: 'Aperçu au zoom actuel. Réglages conservés pour cette pratique.',
+    footer: FilledButton.icon(
+      onPressed: () => Navigator.pop(context),
+      icon: const Icon(Icons.map_outlined),
+      label: const Text('Retour à la carte', textAlign: TextAlign.center),
+    ),
+    children: [
+      RideActions(
+        children: [
+          for (final entry in layerChoices.entries)
+            _layer(entry.key, entry.value),
+        ],
+      ),
+      if (_error case final message?)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            message,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+    ],
+  );
 }

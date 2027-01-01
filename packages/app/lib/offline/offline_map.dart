@@ -20,7 +20,6 @@ Future<void> showOfflineLayers(
   Future<void> Function() preview,
 ) => showRideSheet<void>(
   context: context,
-  contentPadding: EdgeInsets.zero,
   builder: (_) => LayerPanel(layers: layers, preview: preview),
 );
 

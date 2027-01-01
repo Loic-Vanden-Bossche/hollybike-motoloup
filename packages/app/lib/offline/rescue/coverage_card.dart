@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../event/widgets/event_workspace.dart';
 import '../../journey/navigation/guide_route.dart';
 import '../../ui/widgets/modal/glass_confirmation_dialog.dart';
+import '../../ui/widgets/modal/ride_sheet.dart';
 import '../library.dart';
 import '../pack.dart';
 import '../rescue_space.dart';
@@ -102,6 +104,7 @@ class CoverageCard extends StatefulWidget {
 
 class _CoverageCardState extends State<CoverageCard> {
   static const widths = {500: '500 m', 1500: '1,5 km', 3000: '3 km'};
+  final _preview = GlobalKey();
   int width = 1500;
   int? free;
   NetworkInfo? info;
@@ -163,8 +166,6 @@ class _CoverageCardState extends State<CoverageCard> {
     setState(() {
       task = 'Lecture des parcours';
       problem = null;
-      report = null;
-      selected = null;
     });
     try {
       final copy = await NetworkInfo.read(widget.pack);
@@ -172,6 +173,10 @@ class _CoverageCardState extends State<CoverageCard> {
       final data = await RescueArea.forPack(widget.pack);
       if (active(token)) {
         setState(() {
+          if (info?.saved != copy?.saved || info?.version != copy?.version) {
+            report = null;
+            selected = null;
+          }
           info = copy;
           free = space;
           if (area == null) width = copy?.width ?? width;
@@ -181,9 +186,12 @@ class _CoverageCardState extends State<CoverageCard> {
       }
     } catch (_) {
       if (active(token)) {
-        setState(
-          () => problem = 'Une étape est illisible. Actualisez le tracé.',
-        );
+        setState(() {
+          area = null;
+          report = null;
+          selected = null;
+          problem = 'Une étape est illisible. Actualisez le tracé.';
+        });
       }
     } finally {
       if (mounted && token == run) {
@@ -336,33 +344,66 @@ class _CoverageCardState extends State<CoverageCard> {
   static String _date(DateTime d) => DateFormat('dd/MM/yyyy · HH:mm').format(d);
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final detail = theme.textTheme.bodySmall?.copyWith(
+      color: c.onPrimaryContainer,
+    );
+    final compact =
+        MediaQuery.sizeOf(context).width < 340 ||
+        MediaQuery.textScalerOf(context).scale(14) > 19;
     final copy = info, res = report, data = area;
     final pack = widget.pack;
     final old =
         copy != null && DateTime.now().difference(copy.saved).inDays > 30;
     final estimate = RescueNetwork.estimate(sectors);
     String count(int n, String one, String many) => '$n ${n > 1 ? many : one}';
-    final tooLarge =
-        sectors > 160 ||
-        free != null && free! < estimate + RescueNetwork.reserve;
+    final lowSpace = free != null && free! < estimate + RescueNetwork.reserve;
+    final tooLarge = sectors > 160 || lowSpace;
     Widget row(IconData icon, String name, String value, {bool warn = false}) =>
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(icon, color: warn ? c.error : c.secondary),
-          title: Text(
-            name,
-            style: const TextStyle(fontWeight: FontWeight.w700),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            spacing: 12,
+            children: [
+              if (warn)
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: c.error.withValues(alpha: .1),
+                  ),
+                  child: Icon(
+                    Icons.warning_amber_rounded,
+                    color: c.error,
+                    size: 20,
+                  ),
+                )
+              else
+                RideIconTile(icon),
+              Expanded(
+                child: Column(
+                  spacing: 3,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: theme.textTheme.titleSmall),
+                    Text(value, style: detail),
+                  ],
+                ),
+              ),
+            ],
           ),
-          subtitle: Text(value),
         );
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    return EventPanel(
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
-        iconColor: c.secondary,
-        collapsedIconColor: c.secondary,
-        leading: Icon(Icons.radar_rounded, color: c.secondary),
-        title: const Text('Couverture hors connexion'),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        leading: compact ? null : const RideIconTile(Icons.radar_rounded),
+        title: const Text(
+          'Couverture hors connexion',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
         subtitle: Text(
           copy == null
               ? 'Zone de secours à télécharger'
@@ -376,6 +417,7 @@ class _CoverageCardState extends State<CoverageCard> {
         children: [
           if (data != null) ...[
             RescuePreview(
+              key: _preview,
               lines: [for (final ref in data.references) ref.route.path],
               selected: selected?.point,
             ),
@@ -385,6 +427,7 @@ class _CoverageCardState extends State<CoverageCard> {
                 icon: const Icon(Icons.zoom_out_map),
                 label: const Text('Voir tout le parcours'),
               ),
+            const SizedBox(height: 8),
             row(
               Icons.route,
               'Tracé',
@@ -422,23 +465,36 @@ class _CoverageCardState extends State<CoverageCard> {
                 children: [
                   for (final issue in res.issues)
                     ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                       selected: selected == issue,
+                      selectedColor: c.secondary,
+                      selectedTileColor: c.secondary.withValues(alpha: .09),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       title: Text(issue.label),
                       trailing: const Icon(Icons.my_location),
                       onTap: () {
                         setState(() => selected = issue);
-                        Scrollable.ensureVisible(context, alignment: 0);
+                        final preview = _preview.currentContext;
+                        if (preview != null) {
+                          Scrollable.ensureVisible(preview, alignment: .1);
+                        }
                       },
                     ),
                 ],
               ),
-            const Divider(),
-            const Text(
+            Divider(height: 28, color: c.onPrimary.withValues(alpha: .12)),
+            const EventSectionTitle('Zone de secours'),
+            const SizedBox(height: 8),
+            Text(
               'Largeur autour du tracé et des variantes publiées',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: detail,
             ),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
+              runSpacing: compact ? 8 : 0,
               children: [
                 for (final entry in widths.entries)
                   ChoiceChip(
@@ -455,15 +511,24 @@ class _CoverageCardState extends State<CoverageCard> {
                   ),
               ],
             ),
-            Text(
-              tooLarge
-                  ? 'Réduisez la largeur ou choisissez une journée.'
-                  : 'Volume estimé · ${_size(estimate)}\nEspace libre · ${free == null ? 'non mesuré' : _size(free!)}',
-            ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
+              'Volume estimé · ${_size(estimate)}\nEspace libre · ${free == null ? 'non mesuré' : _size(free!)}',
+              style: theme.textTheme.bodyMedium,
+            ),
+            if (tooLarge) ...[
+              const SizedBox(height: 8),
+              Text(
+                sectors > 160
+                    ? 'Zone trop étendue. Réduisez la largeur ou choisissez une journée.'
+                    : 'Espace insuffisant. Réduisez la largeur ou libérez du stockage.',
+                style: TextStyle(color: c.error),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
               'Le serveur reçoit uniquement les carrés de carte à télécharger. Les données OpenStreetMap peuvent être incomplètes. Vérifiez les panneaux sur place.',
-              style: TextStyle(fontSize: 13),
+              style: detail,
             ),
             if (task == null && data.references.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -480,31 +545,43 @@ class _CoverageCardState extends State<CoverageCard> {
                       : (res?.gaps ?? 0) > 0
                       ? 'Compléter le téléchargement'
                       : 'Actualiser la zone',
+                  textAlign: TextAlign.center,
                 ),
               ),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => _work(download: false),
                 icon: const Icon(Icons.fact_check_outlined),
-                label: const Text('Tester la couverture'),
+                label: const Text(
+                  'Tester la couverture',
+                  textAlign: TextAlign.center,
+                ),
               ),
               if (copy != null)
                 TextButton(
                   style: TextButton.styleFrom(foregroundColor: c.error),
                   onPressed: _remove,
-                  child: const Text('Retirer les routes de calcul'),
+                  child: const Text(
+                    'Retirer les routes de calcul',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
             ],
           ],
           if (task != null) ...[
             const LinearProgressIndicator(),
-            Text(task!),
+            Semantics(liveRegion: true, child: Text(task!)),
             if (!removing)
               TextButton(
                 onPressed: () => setState(() => cancelled = true),
                 child: const Text('Interrompre'),
               ),
           ],
-          if (problem != null) Text(problem!, style: TextStyle(color: c.error)),
+          if (problem != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(problem!, style: TextStyle(color: c.error)),
+            ),
         ],
       ),
     );
