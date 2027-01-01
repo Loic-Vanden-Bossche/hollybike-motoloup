@@ -1,7 +1,9 @@
 import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/solo/solo_destination.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -42,99 +44,154 @@ class _PointFormState extends State<_PointForm> {
     text: widget.initial?.point[0].toString(),
   );
   late String _kind = widget.initial?.kind ?? 'other';
-  String? _error;
+  final _form = GlobalKey<FormState>();
+  final _nameFocus = FocusNode(),
+      _latFocus = FocusNode(),
+      _lonFocus = FocusNode();
+
   @override
   void dispose() {
     _name.dispose();
     _lat.dispose();
     _lon.dispose();
+    _nameFocus.dispose();
+    _latFocus.dispose();
+    _lonFocus.dispose();
     super.dispose();
   }
 
-  void _save() {
-    final lat = double.tryParse(_lat.text.trim().replaceAll(',', '.'));
-    final lon = double.tryParse(_lon.text.trim().replaceAll(',', '.'));
-    if (_name.text.trim().isEmpty ||
-        _name.text.trim().length > 80 ||
-        lat == null ||
-        lon == null ||
-        !lat.isFinite ||
-        !lon.isFinite ||
-        lat.abs() > 85 ||
-        lon.abs() > 180) {
-      setState(
-        () => _error = 'Indiquez un nom, une latitude entre −85 et 85 et une longitude entre −180 et 180.',
-      );
+  double? _value(TextEditingController field) =>
+      double.tryParse(field.text.trim().replaceAll(',', '.'));
+
+  bool _dirty() {
+    final initial = widget.initial;
+    return _name.text.trim() != (initial?.name ?? '') ||
+        _kind != (initial?.kind ?? 'other') ||
+        _lat.text != (initial?.point[1].toString() ?? '') ||
+        _lon.text != (initial?.point[0].toString() ?? '');
+  }
+
+  Future<void> _save() async {
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      final first = invalid.first;
+      final field = first.widget as TextFormField;
+      FocusScope.of(context).requestFocus(switch (field.controller) {
+        final c when c == _name => _nameFocus,
+        final c when c == _lat => _latFocus,
+        _ => _lonFocus,
+      });
       return;
     }
-    Navigator.pop(context, LoopPlace(_name.text.trim(), [lon, lat], _kind));
+    Navigator.pop(
+      context,
+      LoopPlace(_name.text.trim(), [_value(_lon)!, _value(_lat)!], _kind),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => EventWorkspace(
-    title: 'Choisir un lieu',
-    body: ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'Recherchez un lieu avec l’IGN ou renseignez directement ses coordonnées.',
-        ),
-        const SizedBox(height: 12),
-        SoloPlaceSearch(
-          enabled: true,
-          onSelect: (p) {
-            _name.text = p.$1;
-            _lat.text = p.$2[1].toString();
-            _lon.text = p.$2[0].toString();
-            setState(() => _error = null);
-          },
-        ),
-        const Divider(height: 32),
-        TextField(
-          controller: _name,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.next,
-          maxLength: 80,
-          decoration: const InputDecoration(labelText: 'Nom du lieu'),
-        ),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final k in placeKinds.entries)
-              ChoiceChip(
-                label: Text(k.value),
-                selected: _kind == k.key,
-                onSelected: (_) => setState(() => _kind = k.key),
+  Widget build(BuildContext context) => UnsavedChanges(
+    isDirty: _dirty,
+    busy: false,
+    onSave: _save,
+    child: EventWorkspace(
+      title: 'Choisir un lieu',
+      body: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              const Text(
+                'Recherchez un lieu avec l’IGN ou renseignez directement ses coordonnées.',
               ),
-          ],
-        ),
-        for (final (label, controller) in [
-          ('Latitude', _lat),
-          ('Longitude', _lon),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: TextField(
-              controller: controller,
-              textInputAction: controller == _lat
-                  ? TextInputAction.next
-                  : TextInputAction.done,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
+              SoloPlaceSearch(
+                enabled: true,
+                onSelect: (p) {
+                  _name.text = p.$1;
+                  _lat.text = p.$2[1].toString();
+                  _lon.text = p.$2[0].toString();
+                  FocusScope.of(context).unfocus();
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    final target = _nameFocus.context;
+                    if (mounted && target != null) {
+                      Scrollable.ensureVisible(target, alignment: .12);
+                    }
+                  });
+                },
               ),
-              decoration: InputDecoration(labelText: label),
-            ),
+              EventPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [
+                    const EventSectionTitle('Lieu à retenir'),
+                    TextFormField(
+                      focusNode: _nameFocus,
+                      controller: _name,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      maxLength: 80,
+                      decoration: const InputDecoration(
+                        labelText: 'Nom du lieu',
+                        errorMaxLines: 5,
+                      ),
+                      validator: (v) =>
+                          v == null || v.trim().isEmpty || v.trim().length > 80
+                          ? 'Indiquez un nom de 1 à 80 caractères.'
+                          : null,
+                    ),
+                    RideChoiceField(
+                      icon: Icons.category_outlined,
+                      label: 'Catégorie',
+                      value: _kind,
+                      options: placeKinds,
+                      onChanged: (v) => setState(() => _kind = v),
+                    ),
+                    for (final (label, field, node, limit) in [
+                      ('Latitude', _lat, _latFocus, 85),
+                      ('Longitude', _lon, _lonFocus, 180),
+                    ])
+                      TextFormField(
+                        controller: field,
+                        focusNode: node,
+                        textInputAction: field == _lat
+                            ? TextInputAction.next
+                            : TextInputAction.done,
+                        onFieldSubmitted: field == _lon ? (_) => _save() : null,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                          signed: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: label,
+                          errorMaxLines: 5,
+                        ),
+                        validator: (_) {
+                          final number = _value(field);
+                          return number == null ||
+                                  !number.isFinite ||
+                                  number.abs() > limit
+                              ? 'Valeur attendue entre −$limit et $limit.'
+                              : null;
+                        },
+                      ),
+                  ],
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _save,
+                icon: const Icon(Icons.check_rounded),
+                label: const Text('Retenir ce lieu'),
+              ),
+            ],
           ),
-        if (_error != null)
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: _save, child: const Text('Retenir ce lieu')),
-      ],
+        ),
+      ),
     ),
   );
 }
@@ -164,6 +221,7 @@ class _LoopCollectionsState extends State<LoopCollections> {
   int? _id;
   bool _busy = false, _loading = true;
   String? _error;
+  VoidCallback? _resume;
   Uri? _link;
   late LoopPlace? _pending = widget.add;
   Json? get _current => _rows.where((c) => c['id'] == _id).firstOrNull;
@@ -178,39 +236,69 @@ class _LoopCollectionsState extends State<LoopCollections> {
     _request();
   }
 
-  Future<void> _request([Json? action]) async {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _request({
+    Json? action,
+    Set<int>? afterSave,
+    VoidCallback? resume,
+    bool adding = false,
+  }) async {
     if (_busy || !_active) return;
+    final previous = _current;
     setState(() {
       _busy = true;
       _error = null;
-      _link = null;
+      _resume = null;
     });
     try {
       final data = await widget.library.api('/rider/collections', action);
       if (!_active) return;
       final rows = (data['collections'] as List).cast<Json>();
-      final ids = _rows.map((row) => row['id']).toSet();
-      _rows = rows;
-      if (action?['action'] == 'save' && action?['id'] == null) {
+      final creating = action?['action'] == 'save' && action?['id'] == null;
+      if (creating) {
+        final ids = _rows.map((row) => row['id']).toSet();
         _id = rows.firstWhere((r) => !ids.contains(r['id']))['id'];
       }
+      _rows = rows;
       if (_current == null) _id = rows.firstOrNull?['id'];
-      if (action?['action'] == 'save') _pending = null;
-      if (action?['action'] != 'share' && action?['action'] != 'revoke') {
+      if (adding) _pending = null;
+      // Shares reference positions, not place IDs. Only apply the new order
+      // once the server accepts it. Never reuse positions from another list.
+      final same = previous?['id'] == _id;
+      final changed = !same || previous?['revision'] != _current?['revision'];
+      if (!same || (action == null && changed)) {
         _selection.clear();
+      } else if (afterSave != null) {
+        _selection
+          ..clear()
+          ..addAll(afterSave);
       }
+      if (changed || action != null) _link = null;
       if (data['token'] case final String token) {
         _link = collectionLink(widget.library.session?.host ?? '', token);
         if (_link == null) _error = 'Lien indisponible sur ce serveur. Révoquez le partage avant de réessayer.';
       }
     } catch (e) {
-      if (_active) _error = loopIssue(e);
+      if (_active) {
+        _error = loopIssue(e);
+        _resume = resume;
+      }
     } finally {
       if (_active) {
         setState(() {
           _busy = false;
           _loading = false;
         });
+        if ((_error != null || _link != null) && _scroll.hasClients) {
+          _scroll.jumpTo(0);
+        }
       }
     }
   }
@@ -220,15 +308,36 @@ class _LoopCollectionsState extends State<LoopCollections> {
     'id': _current!['id'],
     'revision': _current!['revision'],
   };
-  Future<void> _save(List<LoopPlace> points, {String? title}) async {
-    await _request({
+  Future<void> _save(
+    List<LoopPlace> points, {
+    String? title,
+    List<int>? order,
+    VoidCallback? resume,
+    bool adding = false,
+  }) => _request(
+    action: {
       ..._command('save'),
       'name': title ?? _current!['name'],
       'places': [for (final p in points) p.json()],
-    });
+    },
+    adding: adding,
+    resume: resume,
+    afterSave: order == null
+        ? null
+        : {
+            for (final (newIndex, oldIndex) in order.indexed)
+              if (_selection.contains(oldIndex)) newIndex,
+          },
+  );
+
+  Future<void> _move(int index, int delta) {
+    final points = _places;
+    final order = points.asMap().keys.toList();
+    order.insert(index + delta, order.removeAt(index));
+    return _save([for (final i in order) points[i]], order: order);
   }
 
-  Future<void> _name(bool create) async {
+  Future<void> _name(bool create, {String? draft}) async {
     final initial = create ? '' : _current!['name'] as String;
     final form = GlobalKey<FormState>();
     final result = await showRideSheet<String>(
@@ -255,7 +364,7 @@ class _LoopCollectionsState extends State<LoopCollections> {
             ),
             children: [
               TextFormField(
-                initialValue: initial,
+                initialValue: draft ?? initial,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 autofocus: true,
                 maxLength: 80,
@@ -276,31 +385,44 @@ class _LoopCollectionsState extends State<LoopCollections> {
         );
       },
     );
-    if (!_active || result == null) return;
+    if (!_active || result == null || result == initial) return;
+    void resume() => _name(create, draft: result);
     if (create) {
-      await _request({
-        'action': 'save',
-        'name': result,
-        'places': [if (_pending != null) _pending!.json()],
-      });
+      await _request(
+        resume: resume,
+        adding: _pending != null,
+        action: {
+          'action': 'save',
+          'name': result,
+          'places': [if (_pending != null) _pending!.json()],
+        },
+      );
     } else {
-      await _save(_places, title: result);
+      await _save(_places, title: result, resume: resume);
     }
   }
 
-  Future<void> _edit([int? index]) async {
+  Future<void> _edit([int? index, LoopPlace? draft]) async {
     final next = _places;
     final value = await choosePlace(
       context,
-      initial: index == null ? _pending : next[index],
+      initial: draft ?? (index == null ? _pending : next[index]),
     );
     if (!_active || value == null) return;
     if (index == null) {
       next.add(value);
     } else {
+      final before = next[index];
+      // Saving an untouched place would revoke the active sharing link.
+      if (before.name == value.name &&
+          before.kind == value.kind &&
+          before.point[0] == value.point[0] &&
+          before.point[1] == value.point[1]) {
+        return;
+      }
       next[index] = value;
     }
-    await _save(next);
+    await _save(next, adding: index == null, resume: () => _edit(index, value));
   }
 
   Future<void> _remove([int? index]) async {
@@ -318,9 +440,10 @@ class _LoopCollectionsState extends State<LoopCollections> {
     );
     if (ok != true || !_active) return;
     if (index == null) {
-      await _request(_command('delete'));
+      await _request(action: _command('delete'));
     } else {
-      await _save(places..removeAt(index));
+      final order = places.asMap().keys.toList()..removeAt(index);
+      await _save(places..removeAt(index), order: order);
     }
   }
 
@@ -379,92 +502,208 @@ class _LoopCollectionsState extends State<LoopCollections> {
     );
     if (!_active || approval == null) return;
     setState(() {
+      _link = null;
       _selection
         ..clear()
         ..addAll(approval);
     });
-    await _request({..._command('share'), 'selection': approval});
+    await _request(action: {..._command('share'), 'selection': approval});
+  }
+
+  Widget _selectionBar(List<LoopPlace> places) {
+    final count = _selection.length;
+    final compact =
+        MediaQuery.sizeOf(context).height < 470 ||
+        MediaQuery.textScalerOf(context).scale(330) >
+            MediaQuery.sizeOf(context).width;
+    void connect() => Navigator.pop(context, [
+      for (final (i, p) in places.indexed)
+        if (_selection.contains(i)) p,
+    ]);
+    final clear = IconButton(
+      tooltip: 'Tout décocher',
+      icon: const Icon(Icons.close_rounded),
+      onPressed: _busy
+          ? null
+          : () => setState(() {
+              _selection.clear();
+              _link = null;
+            }),
+    );
+    final action = FilledButton.icon(
+      onPressed: _busy ? null : connect,
+      icon: compact ? null : const Icon(Icons.route_outlined),
+      label: Text(
+        compact ? 'Relier ($count)' : 'Relier ces lieux',
+        textAlign: TextAlign.center,
+      ),
+    );
+    if (compact) {
+      return Row(
+        children: [
+          clear,
+          Expanded(child: action),
+          IconButton(
+            tooltip: 'Aperçu du partage',
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: _busy ? null : _preview,
+          ),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Row(
+          children: [
+            clear,
+            Semantics(
+              liveRegion: true,
+              label: '$count sur 10',
+              excludeSemantics: true,
+              child: Text(
+                '$count / 10',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: _busy ? null : _preview,
+              icon: const Icon(Icons.ios_share_rounded),
+              label: const Text('Aperçu du partage'),
+            ),
+          ],
+        ),
+        action,
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final item = _current, places = _places;
     final theme = Theme.of(context);
+    final c = theme.colorScheme;
     return EventWorkspace(
       title: 'Collections',
       actions: [
         IconButton(
-          onPressed: _busy ? null : () => _request(),
+          onPressed: _busy ? null : _request,
           tooltip: 'Actualiser',
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
+      bottomBar: _selection.isEmpty ? null : _selectionBar(places),
       body: AbsorbPointer(
         absorbing: _busy,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 34),
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            Text('Mes envies de balade', style: theme.textTheme.titleLarge),
-            const Text(
-              'Listes privées synchronisées sur votre compte. Choisissez jusqu’à dix lieux à relier dans l’ordre affiché.',
-            ),
-            if (_pending != null)
-              Text(
-                'À ajouter · ${_pending!.name}',
-                style: theme.textTheme.titleMedium,
-              ),
-            const SizedBox(height: 10),
             if (_busy) const LinearProgressIndicator(),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-            if (!_loading)
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final row in _rows)
-                    ChoiceChip(
-                      label: Text(row['name']),
-                      selected: row['id'] == _id,
-                      onSelected: (_) => setState(() {
-                        _id = row['id'];
-                        _selection.clear();
-                        _link = null;
-                        _error = null;
-                      }),
-                    ),
-                  ActionChip(
-                    avatar: const Icon(Icons.add),
+            if (_error case final message?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(message, style: TextStyle(color: c.error)),
+                ),
+              ),
+            if (_resume case final resume?)
+              OutlinedButton.icon(
+                onPressed: resume,
+                icon: const Icon(Icons.edit_note_rounded),
+                label: const Text('Reprendre la saisie'),
+              ),
+            if (!_loading) ...[
+              if (item == null) ...[
+                Text('Mes envies de balade', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 8),
+                const Text(
+                  'Créez une liste privée pour retrouver vos lieux préférés et préparer une boucle.',
+                ),
+              ] else
+                RideChoiceField<int>(
+                  label: 'Collection privée',
+                  icon: Icons.folder_special_outlined,
+                  value: _id!,
+                  options: {
+                    for (final row in _rows)
+                      row['id'] as int: row['name'] as String,
+                  },
+                  onChanged: (id) => setState(() {
+                    _id = id;
+                    _resume = null;
+                    _selection.clear();
+                    _link = null;
+                    _error = null;
+                  }),
+                ),
+              if (_pending case final point?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    'À ajouter · ${point.name}',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              if (_rows.length < 40)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.create_new_folder_outlined),
                     label: const Text('Nouvelle collection'),
                     onPressed: () => _name(true),
                   ),
-                ],
-              ),
+                )
+              else
+                const Text('Vous avez atteint la limite de 40 collections.'),
+            ],
             if (item != null) ...[
               if (item['shared'] == true)
                 EventPanel(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: ListTile(
-                    title: const Text('Lien actif'),
-                    subtitle: const Text(
-                      'Une modification ou une suppression désactive ce lien.',
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Révoquer le lien',
-                      icon: const Icon(Icons.link_off_rounded),
-                      onPressed: () => _request(_command('revoke')),
-                    ),
+                  highlighted: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Lien actif',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Révoquer le lien',
+                            icon: const Icon(Icons.link_off_rounded),
+                            onPressed: () =>
+                                _request(action: _command('revoke')),
+                          ),
+                        ],
+                      ),
+                      const Text(
+                        'Modifier la liste ou son ordre désactive le lien.',
+                      ),
+                      if (_link case final link?) ...[
+                        SelectableText(
+                          link.toString(),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.share_outlined),
+                          label: const Text('Partager le lien'),
+                          onPressed: () => SharePlus.instance.share(
+                            ShareParams(text: link.toString()),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              if (_link != null) ...[
-                SelectableText(_link!.toString()),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Partager le lien'),
-                  onPressed: () => SharePlus.instance.share(
-                    ShareParams(text: _link.toString()),
-                  ),
-                ),
-              ],
               Row(
                 children: [
                   Expanded(
@@ -485,15 +724,28 @@ class _LoopCollectionsState extends State<LoopCollections> {
                   ),
                 ],
               ),
-              OutlinedButton.icon(
-                onPressed: places.length >= 80 ? null : _edit,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(
-                  _pending == null
-                      ? 'Ajouter un lieu'
-                      : 'Ajouter à cette collection',
+              if (places.length < 80)
+                OutlinedButton.icon(
+                  onPressed: _edit,
+                  icon: const Icon(Icons.add_location_alt_outlined),
+                  label: Text(
+                    _pending == null
+                        ? 'Ajouter un lieu'
+                        : 'Ajouter à cette collection',
+                  ),
+                )
+              else
+                const Text('Cette collection contient déjà 80 lieux.'),
+              if (places.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    _selection.length == 10
+                        ? 'Dix lieux sélectionnés. Décochez un lieu pour en ajouter un autre.'
+                        : 'Cochez jusqu’à dix lieux. Les flèches règlent l’ordre des visites.',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ),
-              ),
               for (final (i, p) in places.indexed)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
@@ -504,18 +756,21 @@ class _LoopCollectionsState extends State<LoopCollections> {
                       children: [
                         CheckboxListTile(
                           value: _selection.contains(i),
-                          title: Text('${i + 1}. ${p.name}'),
+                          title: Text(
+                            '${i + 1}. ${p.name}',
+                            style: theme.textTheme.titleSmall,
+                          ),
                           subtitle: Text('${placeKinds[p.kind]} · ${p.label}'),
                           onChanged:
                               !_selection.contains(i) && _selection.length >= 10
                               ? null
                               : (v) => setState(() {
+                                  _link = null;
                                   if (v == true) {
                                     _selection.add(i);
                                   } else {
                                     _selection.remove(i);
                                   }
-                                  _link = null;
                                 }),
                         ),
                         Wrap(
@@ -531,14 +786,7 @@ class _LoopCollectionsState extends State<LoopCollections> {
                                 onPressed:
                                     i + delta < 0 || i + delta >= places.length
                                     ? null
-                                    : () {
-                                        final next = _places;
-                                        next.insert(
-                                          i + delta,
-                                          next.removeAt(i),
-                                        );
-                                        _save(next);
-                                      },
+                                    : () => _move(i, delta),
                               ),
                             IconButton(
                               tooltip: 'Modifier le lieu',
@@ -556,22 +804,6 @@ class _LoopCollectionsState extends State<LoopCollections> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: _selection.isEmpty
-                    ? null
-                    : () => Navigator.pop(context, [
-                        for (final (i, p) in places.indexed)
-                          if (_selection.contains(i)) p,
-                      ]),
-                icon: const Icon(Icons.route_outlined),
-                label: const Text('Relier ces lieux'),
-              ),
-              TextButton.icon(
-                onPressed: _selection.isEmpty ? null : _preview,
-                icon: const Icon(Icons.ios_share_rounded),
-                label: const Text('Aperçu du partage'),
-              ),
             ],
           ],
         ),

@@ -80,9 +80,14 @@ OfflineLibrary _library(Endpoint api) {
   return library;
 }
 
-Future<GlobalKey> _open(WidgetTester t, Widget home) async {
+Future<GlobalKey> _open(
+  WidgetTester t,
+  Widget home, {
+  double scale = 1,
+  Size size = const Size(390, 844),
+}) async {
   t.view.devicePixelRatio = 1;
-  t.view.physicalSize = const Size(390, 844);
+  t.view.physicalSize = size;
   addTearDown(t.view.reset);
   final key = GlobalKey();
   await t.pumpWidget(
@@ -91,6 +96,11 @@ Future<GlobalKey> _open(WidgetTester t, Widget home) async {
       child: MaterialApp(
         theme: HollyTheme.dark,
         debugShowCheckedModeBanner: false,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
         home: home,
       ),
     ),
@@ -421,6 +431,253 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Les lieux cochés suivent les mouvements confirmés, le lieu du carnet reste en attente',
+    (t) async {
+      var revision = 1;
+      var fail = true;
+      final row = <String, dynamic>{
+        'name': 'Cols',
+        'id': 5,
+        'shared': false,
+        'places': [pass.json(), start.json()],
+      };
+      final library = _library((_, [body]) async {
+        if (body != null) {
+          if (fail) throw const FormatException('Modification refusée');
+          row.addAll(body as Json);
+          revision++;
+        }
+        return {
+          'collections': [
+            {...row, 'revision': revision},
+          ],
+        };
+      });
+      await _open(t, LoopCollections(library: library, add: town));
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      bool selected(int i) =>
+          t.widget<Checkbox>(find.byType(Checkbox).at(i)).value!;
+      await tap(find.byType(Checkbox).first);
+      await tap(find.byTooltip('Descendre').first);
+      expect(find.text('Modification refusée'), findsOneWidget);
+      expect(selected(0), isTrue);
+      fail = false;
+      await tap(find.byTooltip('Descendre').first);
+      expect(selected(0), isFalse);
+      expect(selected(1), isTrue);
+      expect(find.text('2. Col des Ardoises'), findsOneWidget);
+      await tap(find.byTooltip('Renommer'));
+      await t.enterText(find.byType(TextFormField), 'Mes étapes');
+      await _tap(t, 'Enregistrer');
+      await tap(find.byTooltip('Actualiser'));
+      expect(selected(1), isTrue);
+      expect(find.text('À ajouter · Hameau des Bruyères'), findsOneWidget);
+      await tap(find.byTooltip('Retirer le lieu').first);
+      await _tap(t, 'Retirer');
+      expect(selected(0), isTrue);
+      await _tap(t, 'Ajouter à cette collection');
+      fail = true;
+      await t.enterText(find.byType(TextFormField).first, 'Les Bruyères');
+      await _tap(t, 'Retenir ce lieu');
+      expect(find.text('À ajouter · Hameau des Bruyères'), findsOneWidget);
+      await _tap(t, 'Reprendre la saisie');
+      expect(find.text('Les Bruyères'), findsOneWidget);
+      fail = false;
+      await _tap(t, 'Retenir ce lieu');
+      expect(find.text('À ajouter · Hameau des Bruyères'), findsNothing);
+      expect(row['places'], [
+        pass.json(),
+        {...town.json(), 'name': 'Les Bruyères'},
+      ]);
+      expect(selected(0), isTrue);
+      revision++;
+      await tap(find.byTooltip('Actualiser'));
+      expect(selected(0), isFalse);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Une nouvelle collection ne remplace jamais les étapes sans choix explicite',
+    (t) async {
+      Json? sent;
+      final library = _library((path, [body]) async {
+        if (path == '/rider/collections') {
+          return {
+            'collections': [
+              {
+                'id': 6,
+                'revision': 1,
+                'name': 'Hameaux',
+                'places': [town.json()],
+                'shared': false,
+              },
+            ],
+          };
+        }
+        sent = body as Json;
+        return {'choices': []};
+      });
+      final key = await _open(
+        t,
+        LoopWorkshop(
+          library: library,
+          owner: 3,
+          seed: const LoopSeed(start: start, via: [pass]),
+          now: day,
+        ),
+      );
+      Future<void> choose() async {
+        await _tap(t, 'Collections');
+        await t.tap(find.byType(Checkbox));
+        await t.pumpAndSettle();
+        await _tap(t, 'Relier ces lieux');
+      }
+
+      await choose();
+      await capture(t, key, 'boucle-completer');
+      await _tap(t, 'Ajouter à la suite');
+      expect(find.text('2. Hameau des Bruyères'), findsOneWidget);
+      await t.tap(find.byTooltip('Monter dans la boucle').last);
+      await t.pumpAndSettle();
+      expect(find.text('2. Col des Ardoises'), findsOneWidget);
+      await choose();
+      expect(find.text('Ces lieux sont déjà sur la boucle.'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await _tap(t, 'Chercher une boucle');
+      expect(sent?['via'], [town.point, pass.point]);
+      await choose();
+      await _tap(t, 'Remplacer les lieux');
+      expect(find.text('1 lieu à relier dans cet ordre'), findsOneWidget);
+      expect(find.text('2. Col des Ardoises'), findsNothing);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Le formulaire du lieu conserve la saisie et signale la coordonnée à corriger',
+    (t) async {
+      final library = _library((_, [body]) async => {'collections': []});
+      final key = await _open(
+        t,
+        LoopWorkshop(
+          library: library,
+          owner: 3,
+          seed: const LoopSeed(start: start),
+          now: day,
+        ),
+      );
+      await t.tap(find.text('Départ').last);
+      await t.pumpAndSettle();
+      await capture(t, key, 'boucle-lieu');
+      await t.enterText(find.byType(TextFormField).at(1), '91');
+      await _tap(t, 'Retenir ce lieu');
+      expect(find.text('Valeur attendue entre −85 et 85.'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await _tap(t, 'Continuer la saisie');
+      await t.enterText(find.byType(TextFormField).at(1), '45,12');
+      await _tap(t, 'Retenir ce lieu');
+      expect(find.textContaining('45.12000'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Une liste longue et les heures restent lisibles avec le texte doublé',
+    (t) async {
+      final library = _library(
+        (_, [body]) async => {
+          'collections': [
+            {
+              'name': 'Les grands cols de la région et les belvédères',
+              'id': 5,
+              'revision': 1,
+              'shared': false,
+              'places': List.filled(80, pass.json()),
+            },
+          ],
+        },
+      );
+      final key = await _open(
+        t,
+        LoopWorkshop(
+          library: library,
+          owner: 3,
+          seed: const LoopSeed(start: start),
+          now: day,
+        ),
+        scale: 2,
+        size: const Size(320, 640),
+      );
+      await capture(t, key, 'boucle-compact');
+      await _tap(t, 'Collections');
+      await t.scrollUntilVisible(
+        find.text('1. Col des Ardoises'),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Checkbox).first);
+      await t.pumpAndSettle();
+      expect(find.text('Relier (1)').hitTestable(), findsOneWidget);
+      await capture(t, key, 'lieux-compact');
+      t.view.physicalSize = const Size(640, 320);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Aperçu du partage').hitTestable(), findsOneWidget);
+      await t.tap(find.byTooltip('Tout décocher'));
+      await t.pumpAndSettle();
+      expect(find.text('Relier (1)'), findsNothing);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Avec dix étapes, le remplacement reste un choix sans ajout implicite',
+    (t) async {
+      final library = _library(
+        (_, [body]) async => {
+          'collections': [
+            {
+              'name': 'Hameaux',
+              'id': 5,
+              'revision': 1,
+              'places': [town.json()],
+            },
+          ],
+        },
+      );
+      await _open(
+        t,
+        LoopWorkshop(
+          library: library,
+          owner: 3,
+          seed: LoopSeed(start: start, via: List.filled(10, pass)),
+          now: day,
+        ),
+      );
+      await _tap(t, 'Collections');
+      await t.tap(find.byType(Checkbox));
+      await t.pumpAndSettle();
+      await _tap(t, 'Relier ces lieux');
+      expect(
+        find.text('La boucle dépasserait la limite de dix lieux.'),
+        findsOneWidget,
+      );
+      await _tap(t, 'Remplacer les lieux');
+      expect(find.text('1. Hameau des Bruyères'), findsOneWidget);
+      expect(find.text('1. Col des Ardoises'), findsNothing);
+    },
+  );
+
   testWidgets('Le lien ne contient que les lieux conservés dans l’aperçu', (
     t,
   ) async {
@@ -467,6 +724,11 @@ void main() {
       'revision': 1,
       'selection': [1],
     });
+    expect(find.text('Partager le lien'), findsOneWidget);
+    await t.tap(find.byTooltip('Tout décocher'));
+    await t.pumpAndSettle();
+    expect(find.text('Partager le lien'), findsNothing);
+    expect(find.byTooltip('Révoquer le lien'), findsOneWidget);
     expect(
       collectionLink('https://club.example/api', '0123456789abcdef')?.path,
       '/collection',

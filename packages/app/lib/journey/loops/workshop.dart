@@ -11,6 +11,10 @@ import 'package:hollybike/profile/rider/logbook.dart' show Logbook, kilometers;
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -113,6 +117,7 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
     final value = await pickMoment(context, initial);
     if (value == null || !_active) return;
     setState(() {
+      _error = null;
       if (end) {
         _deadline = value;
       } else {
@@ -127,6 +132,7 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
     final choice = await choosePlace(context, initial: end ? _end : _start);
     if (!_active || choice == null) return;
     setState(() {
+      _error = null;
       if (end) {
         _end = choice;
       } else {
@@ -137,16 +143,67 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
 
   Future<void> _collection() async {
     final places = await chooseCollection(context, widget.library);
-    if (places == null || !_active) return;
+    if (places == null || !mounted || widget.library.closed || places.isEmpty) {
+      return;
+    }
+    var next = places;
+    if (_via.isNotEmpty) {
+      final seen = {for (final p in _via) (p.point[0], p.point[1])};
+      final merged = [
+        ..._via,
+        for (final p in places)
+          if (seen.add((p.point[0], p.point[1]))) p,
+      ];
+      final selected = await showRideSheet<List<LoopPlace>>(
+        context: context,
+        builder: (sheet) => SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RideSheetHeader(
+                title: 'Lieux de la boucle',
+                icon: Icons.route_outlined,
+                subtitle:
+                    '${_count(_via.length)} sur le parcours · ${_count(places.length)} dans la sélection',
+              ),
+              RideSheetOption(
+                title: 'Ajouter à la suite',
+                icon: Icons.playlist_add_rounded,
+                subtitle: merged.length > 10
+                    ? 'La boucle dépasserait la limite de dix lieux.'
+                    : merged.length == _via.length
+                    ? 'Ces lieux sont déjà sur la boucle.'
+                    : '${_count(merged.length)} au total, sans répéter les lieux déjà présents.',
+                onTap: merged.length > 10 || merged.length == _via.length
+                    ? null
+                    : () => Navigator.pop(sheet, merged),
+              ),
+              RideSheetOption(
+                title: 'Remplacer les lieux',
+                icon: Icons.swap_horiz_rounded,
+                subtitle: 'Utiliser uniquement la nouvelle sélection. Les collections restent intactes.',
+                onTap: () => Navigator.pop(sheet, places),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (selected == null || !_active) return;
+      next = selected;
+    }
     setState(() {
+      _error = null;
       _via
         ..clear()
-        ..addAll(places);
+        ..addAll(next);
     });
   }
 
+  String _count(int count) => '$count lieu${count > 1 ? 'x' : ''}';
+
   void _practice(String activity) {
     setState(() {
+      _error = null;
       _cycle = activity == 'moto'
           ? null
           : widget.seed.cycle?.activity == activity
@@ -357,15 +414,14 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
   );
   Widget _point(bool end) {
     final choice = end ? _end : _start;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        end ? Icons.sports_score_outlined : Icons.trip_origin_rounded,
+    return RideAction(
+      icon: end ? Icons.sports_score_outlined : Icons.trip_origin_rounded,
+      label: end ? 'Arrivée' : 'Départ',
+      detail: Text(
+        choice == null
+            ? (end ? 'Retour au départ' : 'Ma position')
+            : '${choice.name}\n${choice.label}',
       ),
-      title: Text(
-        '${end ? "Arrivée" : "Départ"} · ${choice?.name ?? (end ? "Retour au départ" : "Ma position")}',
-      ),
-      subtitle: choice == null ? null : Text(choice.label),
       onTap: () => _place(end),
       trailing: choice == null
           ? const Icon(Icons.chevron_right_rounded)
@@ -373,6 +429,7 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
               tooltip: end ? 'Revenir au départ' : 'Utiliser le GPS',
               icon: const Icon(Icons.clear),
               onPressed: () => setState(() {
+                _error = null;
                 if (end) {
                   _end = null;
                 } else {
@@ -386,7 +443,12 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
   Widget _timing(ThemeData t) {
     final margin = _reserve ?? -1, pause = _minutes ?? -1;
     final available = _total - margin - pause;
-    final invalid = margin < 0 || pause < 0 || available <= 0 || _total > 2880;
+    final invalidDuration =
+        margin < 0 || pause < 0 || margin > 720 || pause > 720;
+    final invalid = invalidDuration || available <= 0 || _total > 2880;
+    final compact =
+        MediaQuery.sizeOf(context).width - 64 <
+        MediaQuery.textScalerOf(context).scale(270);
     Widget moment(String label, DateTime value, bool end) => InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () => _time(end),
@@ -414,30 +476,39 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          Row(
-            children: [
-              Expanded(child: moment('Départ', _departure, false)),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 10),
-                child: Icon(Icons.arrow_forward_rounded),
-              ),
-              Expanded(child: moment('Rentrer avant', _deadline, true)),
-            ],
-          ),
-          Row(
-            spacing: 10,
-            children: [
-              Expanded(child: _number(_pause, 'Pauses', unit: 'min')),
-              Expanded(child: _number(_margin, 'Marge', unit: 'min')),
-            ],
-          ),
+          if (compact) ...[
+            moment('Départ', _departure, false),
+            moment('Rentrer avant', _deadline, true),
+            _number(_pause, 'Pauses', unit: 'min'),
+            _number(_margin, 'Marge', unit: 'min'),
+          ] else ...[
+            Row(
+              children: [
+                Expanded(child: moment('Départ', _departure, false)),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Icon(Icons.arrow_forward_rounded),
+                ),
+                Expanded(child: moment('Rentrer avant', _deadline, true)),
+              ],
+            ),
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(child: _number(_pause, 'Pauses', unit: 'min')),
+                Expanded(child: _number(_margin, 'Marge', unit: 'min')),
+              ],
+            ),
+          ],
           if (invalid)
             Text(
               _total <= 0
                   ? 'Choisissez un retour après le départ, le lendemain si besoin.'
                   : _total > 2880
                   ? 'Le retour est limité à 48 h.'
-                  : 'Vérifiez la durée des pauses et la marge.',
+                  : invalidDuration
+                  ? 'Les pauses et la marge doivent rester entre 0 et 720 min.'
+                  : 'Les pauses et la marge ne laissent aucun temps de route.',
               style: TextStyle(color: t.colorScheme.error),
             )
           else ...[
@@ -466,48 +537,64 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
         children: [
           _timing(t),
           Text('Mon parcours', style: t.textTheme.titleLarge),
-          EventPanel(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                _point(false),
-                _point(true),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.bookmarks_outlined),
-                  title: const Text('Collections'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _collection,
-                  subtitle: Text(
-                    _via.isEmpty
-                        ? 'Relier des lieux choisis'
-                        : '${_via.length} lieux à relier dans cet ordre',
-                  ),
-                ),
-                for (final (i, p) in _via.indexed)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${i + 1}. ${p.name}'),
-                    trailing: IconButton(
-                      tooltip: 'Retirer de la boucle',
-                      icon: const Icon(Icons.close),
-                      onPressed: () => setState(() => _via.removeAt(i)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Text('Préférences de parcours', style: t.textTheme.titleLarge),
-          Wrap(
-            spacing: 6,
+          RideActions(
             children: [
-              for (final e in const {'moto': 'Moto', ...cycleLabels}.entries)
-                ChoiceChip(
-                  label: Text(e.value),
-                  selected: (_cycle?.activity ?? 'moto') == e.key,
-                  onSelected: (_) => _practice(e.key),
+              _point(false),
+              _point(true),
+              RideAction(
+                icon: Icons.bookmarks_outlined,
+                label: 'Collections',
+                onTap: _collection,
+                detail: Text(
+                  _via.isEmpty
+                      ? 'Relier des lieux choisis'
+                      : '${_count(_via.length)} à relier dans cet ordre',
+                ),
+              ),
+              for (final (i, p) in _via.indexed)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${i + 1}. ${p.name}',
+                          style: t.textTheme.titleSmall,
+                        ),
+                      ),
+                      if (_via.length > 1)
+                        IconButton(
+                          tooltip: 'Monter dans la boucle',
+                          icon: const Icon(Icons.arrow_upward_rounded),
+                          onPressed: i == 0
+                              ? null
+                              : () => setState(() {
+                                  _via.insert(i - 1, _via.removeAt(i));
+                                  _error = null;
+                                }),
+                        ),
+                      IconButton(
+                        tooltip: 'Retirer de la boucle',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() {
+                          _via.removeAt(i);
+                          _error = null;
+                        }),
+                      ),
+                    ],
+                  ),
                 ),
             ],
+          ),
+          Text('Préférences de parcours', style: t.textTheme.titleLarge),
+          RideChoiceField(
+            label: 'Pratique',
+            icon: cycle == null
+                ? Icons.two_wheeler_rounded
+                : Icons.pedal_bike_rounded,
+            value: cycle?.activity ?? 'moto',
+            options: const {'moto': 'Moto', ...cycleLabels},
+            onChanged: _practice,
           ),
           if (cycle != null) ...[
             Text(
@@ -522,14 +609,17 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
               divisions: 20,
               onChanged: (v) => setState(() => _trail = v.round()),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Vent de dos au retour'),
-              subtitle: const Text(
-                'Préférence selon les prévisions Open-Meteo. Des points arrondis sont transmis pour estimer le vent.',
-              ),
-              value: _tailwind,
-              onChanged: (v) => setState(() => _tailwind = v),
+            RideActions(
+              children: [
+                RideSwitch(
+                  title: const Text('Vent de dos au retour'),
+                  subtitle: const Text(
+                    'Préférence selon les prévisions Open-Meteo. Des points arrondis sont transmis pour estimer le vent.',
+                  ),
+                  value: _tailwind,
+                  onChanged: (v) => setState(() => _tailwind = v),
+                ),
+              ],
             ),
           ] else ...[
             Wrap(
@@ -573,14 +663,17 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
               ],
             ),
           ],
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Explorer de nouvelles routes'),
-            subtitle: const Text(
-              'Favoriser les kilomètres absents de mon carnet pour cette pratique.',
-            ),
-            value: _explore,
-            onChanged: (v) => setState(() => _explore = v),
+          RideActions(
+            children: [
+              RideSwitch(
+                title: const Text('Explorer de nouvelles routes'),
+                subtitle: const Text(
+                  'Favoriser les kilomètres absents de mon carnet pour cette pratique.',
+                ),
+                value: _explore,
+                onChanged: (v) => setState(() => _explore = v),
+              ),
+            ],
           ),
           Text(
             cycle != null
@@ -736,13 +829,13 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Text(
-                'Retour ${timeLabel(draft.deadline.millisecondsSinceEpoch, reference: draft.departure.millisecondsSinceEpoch)}',
-                style: theme.textTheme.titleLarge,
-              ),
+            Text(
+              'Retour ${timeLabel(draft.deadline.millisecondsSinceEpoch, reference: draft.departure.millisecondsSinceEpoch)}',
+              style: theme.textTheme.titleLarge,
             ),
             TextButton.icon(
               icon: const Icon(Icons.edit_outlined),
