@@ -209,6 +209,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.statements, 3);
       expect(find.textContaining('6,67'), findsOneWidget);
+      expect(find.text('Copier mon nom'), findsOneWidget);
+      expect(find.text('Copier le montant'), findsNWidgets(2));
       await capture(tester, key, 'expense-sheet');
       await tester.scrollUntilVisible(
         find.text('Café'),
@@ -219,6 +221,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Café'), findsOneWidget);
+      final actions = find.byTooltip('Actions de la dépense · Café');
+      await tester.ensureVisible(actions);
+      await tester.pumpAndSettle();
+      await tester.tap(actions);
+      await tester.pumpAndSettle();
+      expect(find.text('Ajouter un justificatif'), findsOneWidget);
+      await capture(tester, key, 'expense-actions');
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Supprimer la dépense ?'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(details.state.eventDetails?.totalExpense, 1001);
       expect(find.text('Café'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();

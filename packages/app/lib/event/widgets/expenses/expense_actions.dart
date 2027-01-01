@@ -6,9 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_expenses_bloc/event_expenses_bloc.dart';
 import 'package:hollybike/event/types/event_expense.dart';
-import 'package:hollybike/event/widgets/expenses/proof_view_modal.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_photo_dialog.dart';
 
 import '../../bloc/event_expenses_bloc/event_expenses_event.dart';
 import 'expenses_image_picker_modal.dart';
@@ -28,14 +29,16 @@ class ExpenseActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GlassPopupMenuButton<ExpenseAction>(
+      tooltip: 'Actions de la dépense · ${expense.name}',
       onSelected: (value) => _onSelected(context, value),
       itemBuilder: (context) {
-        return _buildExpenseActions(expense);
+        return _buildExpenseActions(context, expense);
       },
     );
   }
 
   List<PopupMenuItem<ExpenseAction>> _buildExpenseActions(
+    BuildContext context,
     EventExpense expense,
   ) {
     final actions = <PopupMenuItem<ExpenseAction>>[
@@ -67,6 +70,7 @@ class ExpenseActions extends StatelessWidget {
       ),
       glassPopupMenuItem(
         value: ExpenseAction.delete,
+        color: Theme.of(context).colorScheme.error,
         icon: Icons.delete,
         label: 'Supprimer',
       ),
@@ -93,24 +97,13 @@ class ExpenseActions extends StatelessWidget {
   }
 
   Future<void> _onDelete(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showGlassConfirmationDialog(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Supprimer la dépense ?'),
-        content: Text(
+      title: 'Supprimer la dépense ?',
+      message:
           '« ${expense.name} » sera retirée du budget et les remboursements seront recalculés.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Supprimer',
+      destructiveConfirm: true,
     );
     if (confirmed == true && context.mounted) {
       context.read<EventExpensesBloc>().add(
@@ -138,11 +131,12 @@ class ExpenseActions extends StatelessWidget {
       return;
     }
 
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (_) {
-        return ProofViewModal(expenseId: expense.id, proof: expense.proof!);
-      },
+      builder: (_) => RidePhotoDialog(
+        image: NetworkImage(expense.proof!),
+        title: 'Justificatif',
+      ),
     );
   }
 }

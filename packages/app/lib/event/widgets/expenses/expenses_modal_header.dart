@@ -9,6 +9,7 @@ import 'package:hollybike/event/bloc/event_expenses_bloc/event_expenses_event.da
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/widgets/expenses/edit_budget_modal.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 
 enum ExpensesModalAction { editBudget, addBudget, downloadCSV, removeBudget }
 
@@ -35,9 +36,10 @@ class ExpensesModalHeader extends StatelessWidget {
       children: [
         // Options menu
         GlassPopupMenuButton<ExpensesModalAction>(
+          tooltip: 'Budget et export',
           icon: const GlassPopupMenuTriggerIcon(icon: Icons.tune_rounded),
           onSelected: (value) {
-            _onModalActionSelected(context, value, budget, eventName);
+            _onModalActionSelected(context, value);
           },
           itemBuilder: (context) {
             return _buildBudgetActions(context, scheme, budget, expenses);
@@ -58,51 +60,38 @@ class ExpensesModalHeader extends StatelessWidget {
     );
   }
 
-  void _onModalActionSelected(
+  Future<void> _onModalActionSelected(
     BuildContext context,
     ExpensesModalAction action,
-    int? budget,
-    String eventName,
-  ) {
+  ) async {
     switch (action) {
       case ExpensesModalAction.addBudget:
-        showDialog(
+      case ExpensesModalAction.editBudget:
+        final add = action == ExpensesModalAction.addBudget;
+        await showRideSheet<void>(
           context: context,
-          builder: (_) {
-            return EditBudgetModal(
-              onBudgetChange: (budget) {
-                context.read<EventExpensesBloc>().add(
-                  EditBudget(budget: budget, successMessage: 'Budget ajouté.'),
-                );
-              },
-              addMode: true,
-            );
-          },
+          builder: (_) => EditBudgetModal(
+            budget: add ? null : budget,
+            addMode: add,
+            onBudgetChange: (value) {
+              if (!context.mounted) return;
+              context.read<EventExpensesBloc>().add(
+                EditBudget(
+                  budget: value,
+                  successMessage: add ? 'Budget ajouté.' : 'Budget modifié.',
+                ),
+              );
+            },
+          ),
         );
-        break;
       case ExpensesModalAction.removeBudget:
+        final confirmed = await confirmBudgetRemoval(context);
+        if (confirmed != true || !context.mounted) return;
         context.read<EventExpensesBloc>().add(
           EditBudget(budget: null, successMessage: 'Budget supprimé.'),
         );
-        break;
-      case ExpensesModalAction.editBudget:
-        showDialog(
-          context: context,
-          builder: (_) {
-            return EditBudgetModal(
-              budget: budget,
-              onBudgetChange: (budget) {
-                context.read<EventExpensesBloc>().add(
-                  EditBudget(budget: budget, successMessage: 'Budget modifié.'),
-                );
-              },
-            );
-          },
-        );
-        break;
       case ExpensesModalAction.downloadCSV:
         context.read<EventExpensesBloc>().add(DownloadReport());
-        break;
     }
   }
 
@@ -133,7 +122,7 @@ class ExpensesModalHeader extends StatelessWidget {
         glassPopupMenuItem(
           value: ExpensesModalAction.removeBudget,
           icon: Icons.remove_circle_outline_rounded,
-          label: 'Supprimer le budget',
+          label: 'Retirer le budget',
           color: scheme.error,
         ),
       );

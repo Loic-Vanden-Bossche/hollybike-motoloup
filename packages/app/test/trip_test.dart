@@ -12,6 +12,7 @@ import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/user_journey/type/user_journey.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -325,17 +326,32 @@ void main() {
       await tap('Ajouter une réservation');
       await tap('Hébergement');
       final fields = find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(RideSheetForm),
         matching: find.byType(TextField),
       );
       await tester.enterText(fields.first, 'Hôtel des Cimes');
       await tap('Réservation confirmée');
+      await capture(tester, key, 'ride-hebergement');
       await tap('Valider');
       await tap('Ajouter une chambre');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Attribuer'),
+            )
+            .onPressed,
+        isNull,
+      );
       await tap('Léa');
       await tap('Jules');
       await capture(tester, key, 'trip-room');
+      expect(find.text('2 personnes sélectionnées'), findsOneWidget);
       await tap('Attribuer');
+      await tap('Hôtel des Cimes');
+      expect(find.text('Hébergement lié aux chambres.'), findsOneWidget);
+      expect(find.text('Restaurant'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tap('Enregistrer la journée');
       final saved = TripDay.fromJson((data['days'] as List).single);
       expect(saved.rooms.single.guests, ['a', 'b']);
@@ -424,6 +440,31 @@ void main() {
       await capture(tester, key, 'trip-day-$mode');
       await tap('Modifier la journée');
       await capture(tester, key, 'trip-editor-$mode');
+      if (mode == 'small') {
+        await tap('Chambre 12');
+        final name = find.descendant(
+          of: find.byType(RideSheetForm),
+          matching: find.byType(TextFormField),
+        );
+        tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+        await tester.enterText(name, 'Chambre du lac');
+        await tester.pumpAndSettle();
+        expect(tester.getBottomLeft(find.text('Attribuer')).dy, lessThan(540));
+        await capture(tester, key, 'audit-chambre-clavier');
+        tester.view.resetViewInsets();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Chambre 12'), findsOneWidget);
+        await tap('Auberge des Mélèzes');
+        await tester.ensureVisible(find.byTooltip('Retirer l’heure'));
+        await tester.tap(find.byTooltip('Retirer l’heure'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ajouter une heure'), findsOneWidget);
+        await capture(tester, key, 'audit-hebergement-compact');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byType(TextField).first);
+      }
       await tester.enterText(find.byType(TextField).first, 'Nouvelle étape');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

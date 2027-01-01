@@ -201,7 +201,9 @@ void main() {
       await t.pumpAndSettle();
       final automatic = start.add(const Duration(hours: 4));
       expect(
-        find.text('Fin prévue ${formatReadableDate(automatic)} · 4 h par défaut'),
+        find.text(
+          'Fin prévue ${formatReadableDate(automatic)} · 4 h par défaut',
+        ),
         findsOneWidget,
       );
       await _tap(t, 'Définir une durée');
@@ -290,6 +292,10 @@ void main() {
       expect(bloc.state.eventDetails!.event.budget, 4550);
       await _tap(tester, 'Budget');
       await _tap(tester, 'Retirer le budget');
+      await _tap(tester, 'Annuler');
+      expect(bloc.state.eventDetails!.event.budget, 4550);
+      await _tap(tester, 'Retirer le budget');
+      await _tap(tester, 'Retirer');
       expect(bloc.state.eventDetails!.event.budget, isNull);
       await _tap(tester, 'Parcours');
       await _tap(tester, 'Ajouter une étape');

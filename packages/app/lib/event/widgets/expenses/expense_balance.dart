@@ -32,6 +32,7 @@ class ExpenseBalance extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final net = data.net;
     final personal = data.myTransfers;
+    final myName = data.members[data.me];
     final group = !personalOnly && data.manager && data.transfers.isNotEmpty;
     final accent = net < 0 ? scheme.onPrimary : scheme.secondary;
     final duration = MediaQuery.disableAnimationsOf(context)
@@ -97,14 +98,20 @@ class ExpenseBalance extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 16,
-              runSpacing: 4,
-              children: [
-                Text('Avancé · ${formatEventMoney(data.paid)}'),
-                Text('Ma part · ${formatEventMoney(data.share)}'),
-              ],
-            ),
+            ExpenseShares(paid: data.paid, share: data.share),
+            if (myName != null &&
+                myName.trim().isNotEmpty &&
+                personal.any((p) => p.to == data.me))
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _CopyButton(
+                  key: ValueKey(myName),
+                  icon: Icons.person_outline_rounded,
+                  label: 'Copier mon nom',
+                  value: myName,
+                  feedback: 'Nom copié',
+                ),
+              ),
           ],
           if (data.payments.any(
             (p) =>
@@ -126,11 +133,28 @@ class ExpenseBalance extends StatelessWidget {
                     ? Icons.north_east_rounded
                     : Icons.south_west_rounded,
               ),
-              _CopyTransfer(
+              Wrap(
                 key: ValueKey(p),
-                transfer: p,
-                recipient: data.members[p.to],
-                incoming: p.to == data.me,
+                spacing: 8,
+                children: [
+                  _CopyButton(
+                    icon: Icons.copy_rounded,
+                    label: 'Copier le montant',
+                    // Keep both cents, without a currency sign or thousands separator.
+                    value:
+                        '${p.amount ~/ 100},${(p.amount % 100).toString().padLeft(2, '0')}',
+                    feedback: 'Montant copié',
+                  ),
+                  if (p.from == data.me)
+                    if (data.members[p.to] case final recipient?
+                        when recipient.trim().isNotEmpty)
+                      _CopyButton(
+                        icon: Icons.person_outline_rounded,
+                        label: 'Copier le destinataire',
+                        value: recipient,
+                        feedback: 'Destinataire copié',
+                      ),
+                ],
               ),
             ],
           ],
@@ -182,30 +206,59 @@ class ExpenseBalance extends StatelessWidget {
   }
 }
 
-class _CopyTransfer extends StatefulWidget {
-  final Repayment transfer;
-  final String? recipient;
-  final bool incoming;
+class ExpenseShares extends StatelessWidget {
+  final int paid, share;
+  const ExpenseShares({super.key, required this.paid, required this.share});
 
-  const _CopyTransfer({
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(
+      spacing: 24,
+      runSpacing: 8,
+      children: [
+        for (final (label, amount) in [('Avancé', paid), ('Ma part', share)])
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
+              Text(formatEventMoney(amount), style: theme.textTheme.titleSmall),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _CopyButton extends StatefulWidget {
+  final IconData icon;
+  final String label, value, feedback;
+
+  const _CopyButton({
     super.key,
-    required this.transfer,
-    required this.recipient,
-    required this.incoming,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.feedback,
   });
 
   @override
-  State<_CopyTransfer> createState() => _CopyTransferState();
+  State<_CopyButton> createState() => _CopyButtonState();
 }
 
-class _CopyTransferState extends State<_CopyTransfer> {
+class _CopyButtonState extends State<_CopyButton> {
   String? _feedback;
 
-  Future<void> _copy(String text, String success) async {
+  Future<void> _copy() async {
     String result;
     try {
-      await Clipboard.setData(ClipboardData(text: text));
-      result = success;
+      await Clipboard.setData(ClipboardData(text: widget.value));
+      result = widget.feedback;
     } catch (_) {
       result = 'Copie impossible. Réessayez.';
     }
@@ -213,43 +266,20 @@ class _CopyTransferState extends State<_CopyTransfer> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final cents = widget.transfer.amount;
-    final recipient = widget.recipient;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton.icon(
-              icon: const Icon(Icons.copy_rounded, size: 16),
-              label: const Text('Copier le montant'),
-              // Keep both cents, without a currency sign or thousands separator.
-              onPressed: () => _copy(
-                '${cents ~/ 100},${(cents % 100).toString().padLeft(2, '0')}',
-                'Montant copié',
-              ),
-            ),
-            if (recipient != null && recipient.trim().isNotEmpty)
-              TextButton.icon(
-                icon: const Icon(Icons.person_outline_rounded, size: 18),
-                label: Text(
-                  widget.incoming ? 'Copier mon nom' : 'Copier le destinataire',
-                ),
-                onPressed: () => _copy(recipient, 'Destinataire copié'),
-              ),
-          ],
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      TextButton.icon(
+        onPressed: _copy,
+        icon: Icon(widget.icon, size: 18),
+        label: Text(widget.label),
+      ),
+      if (_feedback != null)
+        Semantics(
+          liveRegion: true,
+          child: Text(_feedback!, style: Theme.of(context).textTheme.bodySmall),
         ),
-        if (_feedback != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _feedback!,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-      ],
-    );
-  }
+    ],
+  );
 }

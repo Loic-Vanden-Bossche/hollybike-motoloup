@@ -3,11 +3,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
+import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_event.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_state.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/event/types/participation/event_role.dart';
+import 'package:hollybike/event/widgets/journey/timeline/journey_timeline.dart';
 import 'package:hollybike/event/widgets/details/event_details_description.dart';
 import 'package:hollybike/event/widgets/details/event_details_header.dart';
 import 'package:hollybike/event/widgets/event_preview_card/event_preview_card.dart';
@@ -33,6 +37,10 @@ class _Position extends Fake implements MyPositionBloc {
 }
 
 class _Steps extends Fake implements EventJourneyBloc {
+  final actions = <EventJourneyEvent>[];
+  @override
+  void add(EventJourneyEvent event) => actions.add(event);
+
   @override
   EventJourneyState get state => EventJourneyInitial();
   @override
@@ -92,6 +100,111 @@ void main() {
     totalElevationGain: 2228,
     totalElevationLoss: 1665,
   );
+  for (final timeline in [true, false]) {
+    testWidgets(
+      'Step actions keep names and confirm removal · timeline $timeline',
+      (t) async {
+        final bloc = _Steps();
+        final expectedName = timeline ? 'Retour par le lac' : 'Étape 2';
+        final key = GlobalKey();
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = Size(timeline ? 390 : 320, 844);
+        addTearDown(t.view.reset);
+        final initial = EventDetails.empty();
+        final details = initial.copyWith(
+          event: initial.event.copyWith(
+            id: 21,
+            name: 'Entre les lacs',
+            status: EventStatusState.scheduled,
+          ),
+          journeySteps: [
+            for (int i = 1; i <= 2; i++)
+              EventJourneyStep(
+                id: i,
+                journeyId: journey.id,
+                name: i == 1
+                    ? 'Montée au col'
+                    : (timeline ? expectedName : '  '),
+                position: i * 10,
+                isCurrent: i == 1,
+                journey: journey.toMinimalJourney(),
+              ),
+          ],
+          callerParticipation: EventCallerParticipation(
+            userId: 7,
+            role: EventRole.organizer,
+            joinedDateTime: DateTime(2026, 8, 8),
+            journey: null,
+            hasRecordedPositions: false,
+          ),
+        );
+        await t.pumpWidget(
+          BlocProvider<EventJourneyBloc>.value(
+            value: bloc,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: timeline ? HollyTheme.dark : HollyTheme.light,
+              builder: (_, child) => RepaintBoundary(key: key, child: child),
+              home: Scaffold(
+                appBar: AppBar(title: Text(details.event.name)),
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: timeline
+                      ? JourneyTimeline(
+                          eventDetails: details,
+                          onViewOnMap: (_) {},
+                        )
+                      : JourneyPreviewCard(
+                          eventDetails: details,
+                          canAddJourney: true,
+                          onViewOnMap: (_) {},
+                        ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        Future<void> tap(Finder f) async {
+          await t.ensureVisible(f);
+          await t.pumpAndSettle();
+          await t.tap(f);
+          await t.pumpAndSettle();
+        }
+
+        final actions = find.byTooltip('Actions de l’étape').last;
+        await tap(actions);
+        expect(find.text('Définir comme actuelle'), findsOneWidget);
+        if (timeline) await capture(t, key, 'etapes-options');
+        await tap(find.text('Renommer'));
+        expect(find.text(expectedName), findsNWidgets(2));
+        await t.enterText(find.byType(TextField), '   ');
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await t.pumpAndSettle();
+        expect(find.text('Nom de l’étape'), findsOneWidget);
+        expect(bloc.actions, isEmpty);
+        await t.enterText(find.byType(TextField), 'Retour au village');
+        await t.pumpAndSettle();
+        if (timeline) await capture(t, key, 'etapes-nom');
+        await tap(find.text('Valider'));
+        final rename = bloc.actions.single as RenameJourneyStepInEvent;
+        expect(
+          (rename.eventId, rename.stepId, rename.name),
+          (21, 2, 'Retour au village'),
+        );
+        await tap(actions);
+        await tap(find.text('Retirer'));
+        expect(find.textContaining('« $expectedName »'), findsOneWidget);
+        if (timeline) await capture(t, key, 'etapes-retrait');
+        await tap(find.text('Annuler'));
+        expect(bloc.actions, hasLength(1));
+        await tap(actions);
+        await tap(find.text('Retirer'));
+        await tap(find.text('Retirer'));
+        expect((bloc.actions.last as RemoveJourneyStepFromEvent).stepId, 2);
+      },
+    );
+  }
   exerciseLayouts(
     [
       event,

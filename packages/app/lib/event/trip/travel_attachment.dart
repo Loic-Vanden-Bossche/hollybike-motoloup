@@ -9,6 +9,7 @@ class _AttachmentForm extends StatefulWidget {
 }
 
 class _AttachmentFormState extends State<_AttachmentForm> {
+  final form = GlobalKey<FormState>();
   late final title = TextEditingController(text: widget.item?['title']);
   final note = TextEditingController();
   late String kind = widget.item?['kind'] ?? 'ticket';
@@ -44,6 +45,7 @@ class _AttachmentFormState extends State<_AttachmentForm> {
         if (data.length + part.length > limit) throw const FormatException();
         data.add(part);
       }
+      if (data.isEmpty) throw const FormatException();
       if (!mounted) return;
       bytes = data.takeBytes();
       format = ext;
@@ -55,15 +57,16 @@ class _AttachmentFormState extends State<_AttachmentForm> {
   }
 
   Future<void> _submit() async {
-    final content = bytes ?? utf8.encode(note.text.trim());
-    if (title.text.trim().isEmpty ||
-        content.isEmpty ||
-        (bytes == null && content.length > 12000)) {
-      setState(
-        () => error = 'Donnez un titre et ajoutez une note ou un fichier.',
+    final invalid = form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      await Scrollable.ensureVisible(
+        invalid.first.context,
+        alignment: .25,
+        duration: const Duration(milliseconds: 220),
       );
       return;
     }
+    final content = bytes ?? utf8.encode(note.text.trim());
     if (shared) {
       final agree = await showGlassConfirmationDialog(
         context: context,
@@ -85,90 +88,102 @@ class _AttachmentFormState extends State<_AttachmentForm> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => Form(
+    key: form,
+    autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+    child: RideSheetForm(
+      title: widget.item == null
+          ? 'Ajouter un document'
+          : 'Remplacer le document',
+      icon: Icons.folder_open_rounded,
+      footer: FilledButton(
+        onPressed: busy ? null : _submit,
+        child: const Text('Enregistrer'),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
+      children: [
+        TextFormField(
+          controller: title,
+          minLines: 1,
+          maxLines: 2,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+          maxLength: 100,
+          textCapitalization: TextCapitalization.sentences,
+          validator: (text) =>
+              text == null || text.trim().isEmpty ? 'Indiquez un titre.' : null,
+          decoration: buildGlassInputDecoration(context, labelText: 'Titre'),
+        ),
+        RideChoiceField<String>(
+          value: kind,
+          label: 'Type de document',
+          options: _kinds,
+          icon: Icons.description_outlined,
+          onChanged: (v) => setState(() => kind = v),
+        ),
+        if (bytes == null) ...[
+          TextFormField(
+            controller: note,
+            textCapitalization: TextCapitalization.sentences,
+            validator: (text) {
+              final content = (text ?? '').trim();
+              if (content.isEmpty) return 'Ajoutez une note ou un fichier.';
+              return utf8.encode(content).length > 12000
+                  ? 'Raccourcissez la note.'
+                  : null;
+            },
+            minLines: 2,
+            maxLines: 6,
+            maxLength: 2500,
+            decoration: buildGlassInputDecoration(
+              context,
+              labelText: 'Adresse ou note',
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: busy ? null : _pick,
+            icon: const Icon(Icons.attach_file_rounded),
+            label: const Text('Choisir un fichier à la place'),
+          ),
           Text(
-            widget.item == null
-                ? 'Ajouter un document'
-                : 'Remplacer le document',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          TextField(
-            controller: title,
-            maxLength: 100,
-            decoration: buildGlassInputDecoration(context, labelText: 'Titre'),
-          ),
-          RideChoiceField<String>(
-            value: kind,
-            label: 'Type de document',
-            options: _kinds,
-            icon: Icons.description_outlined,
-            onChanged: (v) => setState(() => kind = v),
-          ),
-          if (bytes == null) ...[
-            TextField(
-              controller: note,
-              minLines: 2,
-              maxLines: 6,
-              maxLength: 2500,
-              decoration: buildGlassInputDecoration(
-                context,
-                labelText: 'Coordonnées, adresse ou note',
-              ),
+            'PDF, JPEG ou PNG · 3 Mo maximum',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onPrimaryContainer,
             ),
-            OutlinedButton.icon(
-              onPressed: busy ? null : _pick,
-              icon: const Icon(Icons.attach_file_rounded),
-              label: const Text('Choisir un fichier à la place'),
+          ),
+        ] else
+          ListTile(
+            title: Text('${format.toUpperCase()} · ${_size(bytes!.length)}'),
+            trailing: IconButton(
+              tooltip: 'Retirer le fichier',
+              onPressed: () => setState(() {
+                bytes = null;
+                format = 'text';
+              }),
+              icon: const Icon(Icons.close),
             ),
-            const Text('PDF, JPEG ou PNG · 3 Mo maximum'),
-          ] else
-            ListTile(
-              title: Text('${format.toUpperCase()} · ${_size(bytes!.length)}'),
-              trailing: IconButton(
-                tooltip: 'Retirer le fichier',
-                onPressed: () => setState(() {
-                  bytes = null;
-                  format = 'text';
-                }),
-                icon: const Icon(Icons.close),
-              ),
+          ),
+        if (widget.manager && widget.item == null)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Pour le groupe'),
+            value: shared,
+            subtitle: Text(
+              shared ? 'Tous les inscrits à ce voyage' : 'Pour moi uniquement',
             ),
-          if (widget.manager && widget.item == null)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Pour le groupe'),
-              value: shared,
-              subtitle: Text(
-                shared
-                    ? 'Tous les inscrits à ce voyage'
-                    : 'Pour moi uniquement',
-              ),
-              onChanged: (v) => setState(() => shared = v),
-            )
-          else
-            Text(shared ? 'Pour le groupe' : 'Pour moi uniquement'),
-          if (error != null)
-            Text(
+            onChanged: (v) => setState(() => shared = v),
+          )
+        else
+          Text(shared ? 'Pour le groupe' : 'Pour moi uniquement'),
+        if (error != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
               error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          FilledButton(
-            onPressed: busy ? null : _submit,
-            child: const Text('Enregistrer'),
           ),
-        ],
-      ),
+      ],
     ),
   );
 }

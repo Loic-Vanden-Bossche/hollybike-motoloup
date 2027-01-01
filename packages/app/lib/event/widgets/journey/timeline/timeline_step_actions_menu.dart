@@ -8,70 +8,29 @@ import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart'
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_event.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
-import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
-import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+
+/// Use the visible ordinal when the step has no name. Its stored position
+/// can differ after a removal or reordering.
+String journeyStepLabel(EventJourneyStep step, int number) {
+  final name = step.name?.trim();
+  return name == null || name.isEmpty ? 'Étape $number' : name;
+}
 
 enum TimelineStepAction { rename, setCurrent, remove }
-
-class TimelineDialogButton extends StatelessWidget {
-  final String label;
-  final bool primary;
-  final VoidCallback onTap;
-
-  const TimelineDialogButton({
-    super.key,
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(50),
-          color: primary
-              ? scheme.secondary.withValues(alpha: 0.15)
-              : scheme.primaryContainer.withValues(alpha: 0.45),
-          border: Border.all(
-            color: primary
-                ? scheme.secondary.withValues(alpha: 0.42)
-                : scheme.onPrimary.withValues(alpha: 0.12),
-            width: 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: primary
-                ? scheme.secondary
-                : scheme.onPrimary.withValues(alpha: 0.72),
-            fontSize: 13,
-            fontVariations: const [FontVariation.weight(650)],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class TimelineStepActionsMenu extends StatelessWidget {
   final EventJourneyStep step;
   final EventDetails eventDetails;
-  final bool forceWithoutSetCurrent;
+  final String label;
 
   const TimelineStepActionsMenu({
     super.key,
     required this.step,
     required this.eventDetails,
-    this.forceWithoutSetCurrent = false,
+    required this.label,
   });
 
   @override
@@ -88,7 +47,7 @@ class TimelineStepActionsMenu extends StatelessWidget {
           label: 'Renommer',
           icon: Icons.edit_rounded,
         ),
-        if (!step.isCurrent && !forceWithoutSetCurrent)
+        if (!step.isCurrent)
           glassPopupMenuItem(
             value: TimelineStepAction.setCurrent,
             label: 'Définir comme actuelle',
@@ -104,72 +63,102 @@ class TimelineStepActionsMenu extends StatelessWidget {
     );
   }
 
-  Future<void> _onAction(BuildContext context, TimelineStepAction action) async {
+  Future<void> _onAction(
+    BuildContext context,
+    TimelineStepAction action,
+  ) async {
     switch (action) {
       case TimelineStepAction.rename:
-        final controller = TextEditingController(
-            text: step.name ?? 'Étape ${step.position}');
-        final name = await showDialog<String?>(
+        final name = await showRideSheet<String>(
           context: context,
-          builder: (d) => GlassDialog(
-            title: 'Nom de l\'étape',
-            onClose: () => Navigator.of(d).pop(null),
-            body: TextField(
-              controller: controller,
-              decoration: buildGlassInputDecoration(d, labelText: 'Nom'),
-              textInputAction: TextInputAction.done,
-              onSubmitted: (v) => Navigator.of(d).pop(v.trim()),
-              autofocus: true,
-            ),
-            actions: [
-              TimelineDialogButton(
-                label: 'Annuler',
-                onTap: () => Navigator.of(d).pop(null),
-              ),
-              TimelineDialogButton(
-                label: 'Valider',
-                primary: true,
-                onTap: () => Navigator.of(d).pop(controller.text.trim()),
-              ),
-            ],
-          ),
+          builder: (_) => _StepNameForm(initialName: label),
         );
-        // Dispose after the dismiss animation so the TextField
-        // doesn't access a dead controller while animating out.
-        WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
         if (name == null || name.isEmpty || !context.mounted) return;
         context.read<EventJourneyBloc>().add(
-              RenameJourneyStepInEvent(
-                eventId: eventDetails.event.id,
-                stepId: step.id,
-                name: name,
-              ),
-            );
+          RenameJourneyStepInEvent(
+            eventId: eventDetails.event.id,
+            stepId: step.id,
+            name: name,
+          ),
+        );
         return;
       case TimelineStepAction.setCurrent:
         context.read<EventJourneyBloc>().add(
-              SetCurrentJourneyStep(
-                eventId: eventDetails.event.id,
-                stepId: step.id,
-              ),
-            );
+          SetCurrentJourneyStep(
+            eventId: eventDetails.event.id,
+            stepId: step.id,
+          ),
+        );
         return;
       case TimelineStepAction.remove:
         final confirmed = await showGlassConfirmationDialog(
           context: context,
-          title: 'Retirer l\'étape',
-          message: 'Retirer cette étape de l\'itinéraire ?',
+          title: 'Retirer l’étape ?',
+          message: '« $label » sera retirée de l’itinéraire de cette sortie.',
           confirmLabel: 'Retirer',
           destructiveConfirm: true,
         );
         if (confirmed != true || !context.mounted) return;
         context.read<EventJourneyBloc>().add(
-              RemoveJourneyStepFromEvent(
-                eventId: eventDetails.event.id,
-                stepId: step.id,
-              ),
-            );
+          RemoveJourneyStepFromEvent(
+            eventId: eventDetails.event.id,
+            stepId: step.id,
+          ),
+        );
         return;
     }
   }
+}
+
+class _StepNameForm extends StatefulWidget {
+  final String initialName;
+  const _StepNameForm({required this.initialName});
+
+  @override
+  State<_StepNameForm> createState() => _StepNameFormState();
+}
+
+class _StepNameFormState extends State<_StepNameForm> {
+  late final _name = TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final name = _name.text.trim();
+    if (name.isNotEmpty && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop(context, name);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Nom de l’étape',
+    icon: Icons.route_outlined,
+    footer: ValueListenableBuilder(
+      valueListenable: _name,
+      builder: (_, value, _) => FilledButton.icon(
+        onPressed: value.text.trim().isEmpty ? null : _confirm,
+        icon: const Icon(Icons.check_rounded),
+        label: const Text('Valider'),
+      ),
+    ),
+    children: [
+      TextField(
+        controller: _name,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _confirm(),
+        decoration: const InputDecoration(
+          labelText: 'Nom',
+          hintText: 'Ex. Col du Granier',
+          prefixIcon: Icon(Icons.edit_outlined),
+        ),
+      ),
+    ],
+  );
 }

@@ -61,7 +61,7 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 260);
-    final name = step.name?.trim();
+    final name = journeyStepLabel(step, widget.number);
     final live = widget.isLive;
     final status = [
       if (live)
@@ -134,9 +134,7 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
                               spacing: 3,
                               children: [
                                 Text(
-                                  name == null || name.isEmpty
-                                      ? 'Étape ${widget.number}'
-                                      : name,
+                                  name,
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 15,
@@ -176,6 +174,7 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
               ),
               if (widget.eventDetails.canEditJourney)
                 TimelineStepActionsMenu(
+                  label: name,
                   step: step,
                   eventDetails: widget.eventDetails,
                 ),

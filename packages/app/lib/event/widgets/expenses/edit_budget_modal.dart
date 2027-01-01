@@ -5,7 +5,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
-import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+
+Future<bool?> confirmBudgetRemoval(BuildContext context) =>
+    showGlassConfirmationDialog(
+      context: context,
+      title: 'Retirer le budget ?',
+      message: 'La sortie n’aura plus de budget prévisionnel. Les dépenses enregistrées resteront disponibles.',
+      confirmLabel: 'Retirer',
+      destructiveConfirm: true,
+    );
 
 class EditBudgetModal extends StatefulWidget {
   final bool addMode;
@@ -54,47 +64,58 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
     final label = widget.addMode ? 'Ajouter un budget' : 'Modifier le budget';
     final confirmLabel = widget.addMode ? 'Ajouter' : 'Modifier';
 
-    return GlassDialog(
-      title: label,
-      onClose: () => Navigator.of(context).pop(),
-      body: Form(
-        key: _formKey,
-        child: TextFormField(
-          controller: _budgetController,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          autovalidateMode: AutovalidateMode.onUserInteraction,
-          decoration: buildGlassInputDecoration(
-            context,
-            labelText: 'Budget',
-          ).copyWith(suffixText: '€', hintText: '25,50'),
-          validator: (value) {
-            if (euroCents(value) == null) {
-              return 'Indiquez un budget comme 25,50 €';
-            }
-            return null;
-          },
+    return Form(
+      key: _formKey,
+      child: RideSheetForm(
+        title: label,
+        icon: Icons.savings_outlined,
+        footer: FilledButton.icon(
+          onPressed: _onSubmit,
+          icon: const Icon(Icons.check_rounded),
+          label: Text(confirmLabel),
         ),
-      ),
-      actions: [
-        if (widget.onRemove case final remove?)
-          TextButton(
-            onPressed: () {
-              remove();
-              Navigator.of(context).pop();
-            },
-            child: const Text('Retirer le budget'),
+        children: [
+          TextFormField(
+            controller: _budgetController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _onSubmit(),
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            decoration: buildGlassInputDecoration(context, labelText: 'Budget')
+                .copyWith(
+                  suffixText: '€',
+                  hintText: '25,50',
+                  prefixIcon: const Icon(Icons.payments_outlined),
+                ),
+            validator: (value) => euroCents(value) == null
+                ? 'Indiquez un budget comme 25,50 €'
+                : null,
           ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(onPressed: _onSubmit, child: Text(confirmLabel)),
-      ],
+          if (widget.onRemove case final remove?)
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              icon: const Icon(Icons.remove_circle_outline_rounded),
+              label: const Text('Retirer le budget'),
+              onPressed: () async {
+                FocusScope.of(context).unfocus();
+                final confirmed = await confirmBudgetRemoval(context);
+                if (confirmed != true || !context.mounted) return;
+                remove();
+                Navigator.pop(context);
+              },
+            ),
+        ],
+      ),
     );
   }
 
   void _onSubmit() {
-    if (!_formKey.currentState!.validate()) return;
+    if (ModalRoute.isCurrentOf(context) != true ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
 
     final budget = euroCents(_budgetController.text)!;
 

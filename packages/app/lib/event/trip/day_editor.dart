@@ -1,9 +1,13 @@
 import 'dart:convert';
 
-import 'package:hollybike/event/types/euros.dart';
-import 'package:hollybike/ui/widgets/unsaved_changes.dart';
-import 'package:hollybike/event/member/club_page.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
+import 'package:hollybike/event/member/club_page.dart';
+import 'package:hollybike/event/types/euros.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../types/event_details.dart';
@@ -117,28 +121,15 @@ class _DayEditorState extends State<DayEditor> {
       rooms: rooms,
     );
     if (delete) {
-      final yes = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Supprimer la journée ?'),
-          scrollable: true,
-          content: const Text(
-            'Vous supprimerez définitivement les documents privés et partagés de cette journée. Les liens envoyés aux proches seront révoqués.\n\n'
+      final yes = await confirmClub(
+        context,
+        'Supprimer la journée ?',
+        'Vous supprimerez définitivement les documents privés et partagés de cette journée. Les liens envoyés aux proches seront révoqués.\n\n'
             'Le programme, les chambres, les réservations, le matériel et le budget de la journée seront retirés. Les itinéraires et les dépenses de la sortie seront conservés.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Supprimer'),
-            ),
-          ],
-        ),
+        'Supprimer',
+        destructive: true,
       );
-      if (!mounted || yes != true) return;
+      if (!mounted || !yes) return;
     } else {
       final issue = budget.text.isNotEmpty && value == null
           ? 'Vérifiez le montant du budget.'
@@ -244,7 +235,8 @@ class _DayEditorState extends State<DayEditor> {
   }
 
   Future<void> _booking([Booking? current]) async {
-    final updated = await showDialog<Booking>(
+    FocusScope.of(context).unfocus();
+    final updated = await showRideSheet<Booking>(
       context: context,
       builder: (_) => _BookingForm(
         date: date,
@@ -271,54 +263,65 @@ class _DayEditorState extends State<DayEditor> {
         .toSet();
     final selected = <String>{...?current?.guests};
     var label = current?.name ?? 'Chambre ${rooms.length + 1}';
-    final updated = await showDialog<Room>(
+    FocusScope.of(context).unfocus();
+    final updated = await showRideSheet<Room>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (_, redraw) => AlertDialog(
-          title: const Text('Répartir la chambre'),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                initialValue: label,
-                decoration: const InputDecoration(labelText: 'Nom ou numéro'),
-                maxLength: 60,
-                onChanged: (s) => redraw(() => label = s),
-              ),
-              for (final member in widget.plan.members.entries)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(member.value),
-                  value: selected.contains(member.key),
-                  subtitle: reserved.contains(member.key)
-                      ? const Text('Déjà attribué')
-                      : null,
-                  onChanged: reserved.contains(member.key)
-                      ? null
-                      : (v) => redraw(() {
-                          if (v == true) {
-                            selected.add(member.key);
-                          } else {
-                            selected.remove(member.key);
-                          }
-                        }),
-                ),
-            ],
+        builder: (_, redraw) => RideSheetForm(
+          title: 'Répartir la chambre',
+          icon: Icons.bed_outlined,
+          subtitle: switch (selected.length) {
+            0 => 'Sélectionnez les occupants.',
+            1 => '1 personne sélectionnée',
+            final count => '$count personnes sélectionnées',
+          },
+          footer: FilledButton(
+            onPressed: label.trim().isEmpty || selected.isEmpty
+                ? null
+                : () =>
+                      Navigator.pop(ctx, Room(label.trim(), selected.toList())),
+            child: const Text('Attribuer'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Annuler'),
+          children: [
+            TextFormField(
+              initialValue: label,
+              decoration: buildGlassInputDecoration(
+                ctx,
+                labelText: 'Nom ou numéro',
+              ),
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 1,
+              maxLines: 2,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [
+                FilteringTextInputFormatter.singleLineFormatter,
+              ],
+              maxLength: 60,
+              onChanged: (s) => redraw(() => label = s),
             ),
-            FilledButton(
-              onPressed: label.trim().isEmpty || selected.isEmpty
-                  ? null
-                  : () => Navigator.pop(
-                      ctx,
-                      Room(label.trim(), selected.toList()),
-                    ),
-              child: const Text('Attribuer'),
+            Column(
+              children: [
+                for (final member in widget.plan.members.entries)
+                  RideSheetOption(
+                    title: member.value,
+                    selected: selected.contains(member.key),
+                    subtitle: reserved.contains(member.key)
+                        ? 'Déjà attribué'
+                        : null,
+                    trailing: reserved.contains(member.key)
+                        ? const Icon(Icons.lock_outline_rounded, size: 20)
+                        : selected.contains(member.key)
+                        ? null
+                        : const Icon(Icons.circle_outlined, size: 20),
+                    onTap: reserved.contains(member.key)
+                        ? null
+                        : () => redraw(() {
+                            if (!selected.remove(member.key)) {
+                              selected.add(member.key);
+                            }
+                          }),
+                  ),
+              ],
             ),
           ],
         ),
@@ -433,9 +436,8 @@ class _DayEditorState extends State<DayEditor> {
                         for (final b in bookings)
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                              bookingIcons[b.kind],
-                              color: c.secondary,
+                            leading: RideIconTile(
+                              bookingIcons[b.kind] ?? Icons.event_outlined,
                             ),
                             title: Text(b.name),
                             subtitle: Text(
@@ -475,6 +477,7 @@ class _DayEditorState extends State<DayEditor> {
                           for (final r in rooms)
                             ListTile(
                               contentPadding: EdgeInsets.zero,
+                              leading: const RideIconTile(Icons.bed_outlined),
                               title: Text(r.name),
                               subtitle: Text(
                                 r.guests
@@ -559,95 +562,99 @@ class _BookingFormState extends State<_BookingForm> {
   late bool confirmed = widget.current?.confirmed ?? false;
   late DateTime? at = widget.current?.at;
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Réservation'),
-    scrollable: true,
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        if (!widget.requireStay)
-          Wrap(
-            spacing: 6,
-            children: [
-              for (final e in bookingKinds.entries)
-                if (e.key != 'stay' || widget.allowStay)
-                  ChoiceChip(
-                    label: Text(e.value),
-                    selected: kind == e.key,
-                    onSelected: (_) => setState(() => kind = e.key),
-                  ),
-            ],
-          ),
-        TextFormField(
-          initialValue: name,
-          maxLength: 100,
-          onChanged: (s) => setState(() => name = s),
-          decoration: const InputDecoration(
-            labelText: 'Établissement ou activité',
-          ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: TextButton(
-                onPressed: () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: at == null
-                        ? const TimeOfDay(hour: 12, minute: 30)
-                        : TimeOfDay.fromDateTime(at!),
-                  );
-                  if (time != null && mounted) {
-                    setState(() => at = _on(widget.date, time));
-                  }
-                },
-                child: Text(at == null ? 'Ajouter une heure' : tripClock(at!)),
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Réservation',
+    icon: bookingIcons[kind] ?? Icons.event_outlined,
+    subtitle: widget.requireStay ? 'Hébergement lié aux chambres.' : null,
+    footer: FilledButton(
+      onPressed: name.trim().isEmpty
+          ? null
+          : () => Navigator.pop(
+              context,
+              Booking(
+                kind,
+                name.trim(),
+                note: note.trim(),
+                at: at,
+                confirmed: confirmed,
               ),
             ),
-            if (at != null)
-              IconButton(
-                tooltip: 'Retirer l’heure',
-                onPressed: () => setState(() => at = null),
-                icon: const Icon(Icons.close),
-              ),
+      child: const Text('Valider'),
+    ),
+    children: [
+      if (!widget.requireStay)
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final e in bookingKinds.entries)
+              if (e.key != 'stay' || widget.allowStay)
+                ChoiceChip(
+                  label: Text(e.value),
+                  selected: kind == e.key,
+                  onSelected: (_) => setState(() => kind = e.key),
+                ),
           ],
         ),
-        TextFormField(
-          initialValue: note,
-          maxLines: 3,
-          maxLength: 500,
-          onChanged: (s) => note = s,
-          decoration: const InputDecoration(labelText: 'Adresse et détails'),
+      TextFormField(
+        initialValue: name,
+        minLines: 1,
+        maxLines: 2,
+        textInputAction: TextInputAction.done,
+        inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+        maxLength: 100,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (s) => setState(() => name = s),
+        decoration: buildGlassInputDecoration(
+          context,
+          labelText: kind == 'other' ? 'Nom ou activité' : 'Établissement',
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Réservation confirmée'),
-          value: confirmed,
-          onChanged: (v) => setState(() => confirmed = v),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annuler'),
       ),
-      FilledButton(
-        onPressed: name.trim().isEmpty
-            ? null
-            : () => Navigator.pop(
-                context,
-                Booking(
-                  kind,
-                  name.trim(),
-                  note: note.trim(),
-                  at: at,
-                  confirmed: confirmed,
-                ),
-              ),
-        child: const Text('Valider'),
+      Row(
+        children: [
+          Expanded(
+            child: GlassPickerField(
+              labelText: 'Heure',
+              icon: Icons.schedule_rounded,
+              text: at == null ? 'Ajouter une heure' : tripClock(at!),
+              onTap: () async {
+                FocusScope.of(context).unfocus();
+                final time = await showTimePicker(
+                  context: context,
+                  initialTime: at == null
+                      ? const TimeOfDay(hour: 12, minute: 30)
+                      : TimeOfDay.fromDateTime(at!),
+                );
+                if (time != null && mounted) {
+                  setState(() => at = _on(widget.date, time));
+                }
+              },
+            ),
+          ),
+          if (at != null)
+            IconButton(
+              tooltip: 'Retirer l’heure',
+              onPressed: () => setState(() => at = null),
+              icon: const Icon(Icons.close_rounded),
+            ),
+        ],
+      ),
+      TextFormField(
+        initialValue: note,
+        minLines: 2,
+        maxLines: 3,
+        maxLength: 500,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (s) => note = s,
+        decoration: buildGlassInputDecoration(
+          context,
+          labelText: 'Adresse et détails',
+        ),
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Réservation confirmée'),
+        value: confirmed,
+        onChanged: (v) => setState(() => confirmed = v),
       ),
     ],
   );

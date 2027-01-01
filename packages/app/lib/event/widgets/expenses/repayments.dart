@@ -2,12 +2,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 
 import 'add_expense_modal.dart';
+import 'expense_balance.dart';
 
 import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/event/types/expense_sharing.dart';
-import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -49,10 +51,8 @@ class Repayments extends StatelessWidget {
       DateFormat('dd/MM/yyyy').format(DateTime.fromMillisecondsSinceEpoch(t));
 
   Future<void> _record(BuildContext context, Repayment transfer) async {
-    final cents = await showModalBottomSheet<({int amount, int at})>(
+    final cents = await showRideSheet<({int amount, int at})>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
       builder: (context) =>
           _TransferForm(name: data.name(transfer.to), maximum: transfer.amount),
     );
@@ -77,6 +77,7 @@ class Repayments extends StatelessWidget {
           ? 'Avez-vous reçu $amount de ${data.name(p['from'])} ? Une fois validé, ce règlement restera dans votre historique.'
           : 'Supprimer la déclaration de $amount à ${data.name(p['to'])} ? Cette action ne peut pas annuler un virement bancaire.',
       confirmLabel: receive ? 'J’ai reçu le règlement' : 'Annuler cet envoi',
+      cancelLabel: receive ? 'Annuler' : 'Garder la déclaration',
       destructiveConfirm: !receive,
     );
     if (ok == true && context.mounted) {
@@ -106,11 +107,10 @@ class Repayments extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineMedium
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
+            ExpenseShares(paid: data.paid, share: data.share),
             Text(
-              'Avancé · ${formatEventMoney(data.paid)}     Ma part · ${formatEventMoney(data.share)}',
-            ),
-            const Text(
-              'Les virements se font en dehors de HollyBike. Seuls les montants reçus et confirmés modifient le solde.',
+              'Le solde change lorsque le destinataire confirme la réception du paiement.',
+              style: TextStyle(color: scheme.onPrimaryContainer),
             ),
           ],
         ),
@@ -193,10 +193,11 @@ class Repayments extends StatelessWidget {
             'Mes dépenses',
             icon: Icons.receipt_long_rounded,
             children: [
-              for (final e in data.entries)
-                Text(
-                  '${e.name}\nAvancé · ${formatEventMoney(e.paid)}     Ma part · ${formatEventMoney(e.share)}',
-                ),
+              for (final (i, e) in data.entries.indexed) ...[
+                if (i > 0) const Divider(height: 1),
+                Text(e.name, style: Theme.of(context).textTheme.titleSmall),
+                ExpenseShares(paid: e.paid, share: e.share),
+              ],
             ],
           ),
       ],
@@ -227,72 +228,89 @@ class _TransferFormState extends State<_TransferForm> {
   Widget build(BuildContext context) {
     final cents = euroCents(amount.text) ?? 0;
     final valid = cents > 0 && cents <= widget.maximum;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
-          children: [
-            Text(
-              'Déclarer un envoi',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            Text(
-              'À ${widget.name} · ${formatEventMoney(widget.maximum)} à envoyer',
-            ),
-            TextField(
-              controller: amount,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              onChanged: (_) => setState(() {}),
-              decoration:
-                  buildGlassInputDecoration(
-                    context,
-                    labelText: 'Montant envoyé',
-                  ).copyWith(
-                    suffixText: '€',
-                    errorText: valid ? null : 'Saisissez un montant positif dans la limite indiquée.',
-                  ),
-            ),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.calendar_today_outlined),
-              label: Text(DateFormat('dd/MM/yyyy').format(day)),
-              onPressed: () async {
-                final selected = await showDatePicker(
-                  context: context,
-                  initialDate: day,
-                  firstDate: DateTime(2000),
-                  lastDate: DateTime.now(),
-                );
-                if (mounted && selected != null) setState(() => day = selected);
+    final theme = Theme.of(context);
+    final remaining = widget.maximum - cents;
+    final limit = formatEventMoney(widget.maximum);
+    return RideSheetForm(
+      title: 'Déclarer un envoi',
+      subtitle: 'À ${widget.name} · $limit à envoyer',
+      icon: Icons.north_east_rounded,
+      footer: FilledButton(
+        onPressed: !valid
+            ? null
+            : () {
+                if (ModalRoute.isCurrentOf(context) == true) {
+                  Navigator.pop(context, (
+                    amount: cents,
+                    at: day.millisecondsSinceEpoch,
+                  ));
+                }
               },
-            ),
-            if (valid)
-              Text(
-                'Après cet envoi · ${formatEventMoney(widget.maximum - cents)} à envoyer',
-              ),
-            const Text(
-              'Déclarez seulement un paiement déjà effectué en dehors de HollyBike.',
-            ),
-            FilledButton(
-              onPressed: !valid
-                  ? null
-                  : () => Navigator.pop(context, (
-                      amount: cents,
-                      at: day.millisecondsSinceEpoch,
-                    )),
-              child: const Text('Confirmer l’envoi'),
-            ),
-          ],
-        ),
+        child: const Text('Confirmer l’envoi', textAlign: TextAlign.center),
       ),
+      children: [
+        TextField(
+          controller: amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'Montant envoyé',
+            suffixText: '€',
+            prefixIcon: const Icon(Icons.payments_outlined),
+            errorText: valid
+                ? null
+                : cents > widget.maximum
+                ? 'Le montant ne peut pas dépasser $limit.'
+                : 'Saisissez un montant positif avec deux décimales au maximum.',
+          ),
+        ),
+        GlassPickerField(
+          labelText: 'Date du paiement',
+          text: DateFormat('dd/MM/yyyy').format(day),
+          icon: Icons.calendar_today_outlined,
+          onTap: () async {
+            final selected = await showDatePicker(
+              context: context,
+              initialDate: day,
+              firstDate: DateTime(2000),
+              lastDate: DateTime.now(),
+            );
+            if (mounted && selected != null) setState(() => day = selected);
+          },
+        ),
+        if (valid)
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                color: theme.colorScheme.secondaryContainer,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  const Text('Reste à envoyer'),
+                  Text(
+                    formatEventMoney(remaining),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.secondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Text(
+          'Déclarez uniquement un paiement déjà effectué. HollyBike ne transfère pas d’argent.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onPrimaryContainer,
+          ),
+        ),
+      ],
     );
   }
 }

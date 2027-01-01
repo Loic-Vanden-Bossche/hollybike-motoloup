@@ -217,7 +217,7 @@ class _PublicationReviewState extends State<_PublicationReview> {
                 : formatEventMoney(event.budget!),
             onTap: busy
                 ? null
-                : () => showDialog<void>(
+                : () => showRideSheet<void>(
                     context: context,
                     builder: (_) => EditBudgetModal(
                       budget: event.budget,
@@ -300,7 +300,7 @@ Future<void> _editSteps(BuildContext context) {
                       ),
                     for (final (index, step) in steps.indexed)
                       RideSheetOption(
-                        title: step.name ?? 'Étape ${index + 1}',
+                        title: journeyStepLabel(step, index + 1),
                         subtitle: [
                           if (step.journey.totalDistance != null)
                             step.journey.distanceLabel,
@@ -311,6 +311,7 @@ Future<void> _editSteps(BuildContext context) {
                         trailing: AbsorbPointer(
                           absorbing: busy,
                           child: TimelineStepActionsMenu(
+                            label: journeyStepLabel(step, index + 1),
                             step: step,
                             eventDetails: details,
                           ),

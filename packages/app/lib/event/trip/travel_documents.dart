@@ -12,6 +12,7 @@ import 'package:hollybike/offline/travel_folder.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -194,10 +195,8 @@ class _TravelDocumentsState extends State<TravelDocuments>
   }
 
   Future<void> _edit([JsonMap? item]) async {
-    final data = await showModalBottomSheet<JsonMap>(
+    final data = await showRideSheet<JsonMap>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
       builder: (_) => _AttachmentForm(
         manager: folder.manifest['manager'] == true,
         item: item,

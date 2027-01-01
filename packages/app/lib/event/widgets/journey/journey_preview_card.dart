@@ -13,11 +13,11 @@ import 'package:hollybike/journey/widgets/journey_image.dart';
 
 import '../../../shared/widgets/app_toast.dart';
 import '../../bloc/event_journey_bloc/event_journey_bloc.dart';
-import '../../bloc/event_journey_bloc/event_journey_event.dart';
 import '../../bloc/event_journey_bloc/event_journey_state.dart';
 import 'journey_import_modal_from_type.dart';
 import 'journey_preview_card_container.dart';
 import 'journey_stats.dart';
+import 'timeline/timeline_step_actions_menu.dart';
 
 class JourneyPreviewCard extends StatelessWidget {
   final EventDetails eventDetails;
@@ -139,21 +139,28 @@ class JourneyPreviewCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        ...steps.map(
-          (step) => Padding(
+        for (final (index, step) in steps.indexed)
+          Padding(
             key: ValueKey(step.id),
             padding: const EdgeInsets.only(bottom: 8),
-            child: _buildAnimatedStepCard(context, step),
+            child: _buildAnimatedStepCard(
+              context,
+              step,
+              journeyStepLabel(step, index + 1),
+            ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildAnimatedStepCard(BuildContext context, EventJourneyStep step) {
+  Widget _buildAnimatedStepCard(
+    BuildContext context,
+    EventJourneyStep step,
+    String label,
+  ) {
     final child = step.isCurrent
-        ? _buildCurrentStepCard(context, step)
-        : _buildCompactStepCard(context, step);
+        ? _buildCurrentStepCard(context, step, label)
+        : _buildCompactStepCard(context, step, label);
     if (MediaQuery.disableAnimationsOf(context)) return child;
     return AnimatedSize(
       duration: const Duration(milliseconds: 240),
@@ -180,7 +187,11 @@ class JourneyPreviewCard extends StatelessWidget {
     );
   }
 
-  Widget _buildCurrentStepCard(BuildContext context, EventJourneyStep step) {
+  Widget _buildCurrentStepCard(
+    BuildContext context,
+    EventJourneyStep step,
+    String label,
+  ) {
     final scheme = Theme.of(context).colorScheme;
 
     return JourneyPreviewCardContainer(
@@ -209,13 +220,17 @@ class JourneyPreviewCard extends StatelessWidget {
               const Spacer(),
               if (eventDetails.canEditJourney) ...[
                 const SizedBox(width: 4),
-                _buildStepActions(context, step, forceWithoutSetCurrent: true),
+                TimelineStepActionsMenu(
+                  label: label,
+                  step: step,
+                  eventDetails: eventDetails,
+                ),
               ],
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            step.name ?? 'Étape ${step.position}',
+            label,
             style: TextStyle(
               color: scheme.onPrimary,
               fontSize: 16,
@@ -242,7 +257,11 @@ class JourneyPreviewCard extends StatelessWidget {
     );
   }
 
-  Widget _buildCompactStepCard(BuildContext context, EventJourneyStep step) {
+  Widget _buildCompactStepCard(
+    BuildContext context,
+    EventJourneyStep step,
+    String label,
+  ) {
     final scheme = Theme.of(context).colorScheme;
 
     return Material(
@@ -282,7 +301,7 @@ class JourneyPreviewCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        step.name ?? 'Étape ${step.position}',
+                        label,
                         style: TextStyle(
                           color: scheme.onPrimary,
                           fontSize: 13,
@@ -303,42 +322,17 @@ class JourneyPreviewCard extends StatelessWidget {
                 ),
                 if (eventDetails.canEditJourney) ...[
                   const SizedBox(width: 4),
-                  _buildStepActions(context, step),
+                  TimelineStepActionsMenu(
+                    label: label,
+                    step: step,
+                    eventDetails: eventDetails,
+                  ),
                 ],
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildStepActions(
-    BuildContext context,
-    EventJourneyStep step, {
-    bool forceWithoutSetCurrent = false,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return PopupMenuButton<_StepAction>(
-      icon: Icon(
-        Icons.more_horiz_rounded,
-        size: 18,
-        color: scheme.onPrimary.withValues(alpha: 0.7),
-      ),
-      onSelected: (action) => _onStepAction(context, step, action),
-      itemBuilder: (_) => [
-        const PopupMenuItem(value: _StepAction.rename, child: Text('Renommer')),
-        if (!step.isCurrent && !forceWithoutSetCurrent)
-          const PopupMenuItem(
-            value: _StepAction.setCurrent,
-            child: Text('Définir comme actuelle'),
-          ),
-        PopupMenuItem(
-          value: _StepAction.remove,
-          child: Text('Retirer', style: TextStyle(color: scheme.error)),
-        ),
-      ],
     );
   }
 
@@ -356,83 +350,6 @@ class JourneyPreviewCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _onStepAction(
-    BuildContext context,
-    EventJourneyStep step,
-    _StepAction action,
-  ) async {
-    switch (action) {
-      case _StepAction.rename:
-        final name = await _askStepName(
-          context,
-          initialValue: step.name ?? 'Étape ${step.position}',
-        );
-        if (name == null) return;
-        if (!context.mounted) return;
-        context.read<EventJourneyBloc>().add(
-          RenameJourneyStepInEvent(
-            eventId: eventDetails.event.id,
-            stepId: step.id,
-            name: name,
-          ),
-        );
-        return;
-      case _StepAction.setCurrent:
-        context.read<EventJourneyBloc>().add(
-          SetCurrentJourneyStep(
-            eventId: eventDetails.event.id,
-            stepId: step.id,
-          ),
-        );
-        return;
-      case _StepAction.remove:
-        context.read<EventJourneyBloc>().add(
-          RemoveJourneyStepFromEvent(
-            eventId: eventDetails.event.id,
-            stepId: step.id,
-          ),
-        );
-        return;
-    }
-  }
-
-  Future<String?> _askStepName(
-    BuildContext context, {
-    String? initialValue,
-  }) async {
-    final controller = TextEditingController(text: initialValue);
-    final name = await showDialog<String?>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Nom de l\'étape'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(hintText: 'Ex: Aller'),
-            textInputAction: TextInputAction.done,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(null),
-              child: const Text('Annuler'),
-            ),
-            TextButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: const Text('Valider'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (name == null || name.isEmpty) {
-      return null;
-    }
-
-    return name;
   }
 
   Future<void> _onAddStep(BuildContext context) async {
@@ -471,5 +388,3 @@ class JourneyPreviewCard extends StatelessWidget {
     );
   }
 }
-
-enum _StepAction { rename, setCurrent, remove }
