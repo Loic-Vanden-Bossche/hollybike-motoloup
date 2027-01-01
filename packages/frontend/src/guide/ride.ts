@@ -483,7 +483,9 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans **Profil**, ouvrez **Carnet** sous **Mon espace moto** ou **Mes deux-roues**. Vous pouvez aussi chercher **Carnet de route** dans **Explorer**.",
-			"Choisissez **Tous**, **Club** ou **Privés**. Utilisez **Rechercher un trajet** ou **Trier et filtrer** pour sélectionner une moto et un mois.",
+			"Choisissez **Tous**, **Club** ou **Privés**. Touchez la loupe pour rechercher un trajet, une destination ou une moto.",
+			"Dans **Trier et filtrer**, choisissez **Ordre des trajets** et **Mois**. Selon vos trajets, vous pouvez aussi choisir **Pratique** ou **Moto**. Touchez **Appliquer**. La croix ferme la fenêtre sans modifier la liste.",
+			"Pour recommencer dans le même onglet avec les mêmes mots, touchez **Réinitialiser** puis **Appliquer** dans les filtres. En l’absence de résultat, **Effacer les filtres** retire aussi les mots saisis.",
 			"Dans **Mes routes**, touchez **Explorer**. Touchez un tracé sur la carte ou utilisez **Choisir un trajet** pour ouvrir sa fiche.",
 			"Dans **Mes découvertes**, ouvrez les départements, les pays ou les cols. Recherchez un lieu, puis consultez les trajets associés et leur dernier passage.",
 		],
@@ -539,8 +541,9 @@ export const ride: Article[] = [
 		steps: [
 			"Dans **Mes balades privées**, ouvrez une balade et descendez jusqu’à **Photos**. Touchez **Ajouter** pour y joindre un cliché local.",
 			"Avant de supprimer cette balade sur ce téléphone, vérifiez que les clichés à garder existent également ailleurs. La suppression efface les copies de la balade sur cet appareil.",
-			"Si le tracé était synchronisé, sa suppression se répercute sur les autres appareils. Sur celui qui contenait les photos, ouvrez **Carnet de route** puis **Photos conservées sur ce téléphone**.",
-			"Ouvrez une photo conservée puis utilisez **Exporter la photo** pour en faire une copie. Vérifiez la destination choisie avant de supprimer la copie locale.",
+			"Si vous supprimez un tracé synchronisé depuis un autre appareil, revenez sur le téléphone contenant les photos. Dans **Explorer**, ouvrez **Mes balades privées** puis **Photos conservées sur ce téléphone**. Ce raccourci reste disponible même après la suppression du dernier tracé.",
+			"Ouvrez une photo. Écartez deux doigts pour l’agrandir. Touchez **Exporter la photo** en haut à droite et choisissez où conserver la copie.",
+			"Vérifiez que vous retrouvez bien la copie exportée. Pour effacer l’original local, touchez la corbeille **Supprimer cette photo** puis **Supprimer**. Cette action est définitive.",
 		],
 		tip: "Les photos privées ne sont pas publiées dans les souvenirs du club. La synchronisation du tracé ne les sauvegarde pas non plus.",
 		keywords: "image effacer supprimer récupération album photo privée locale synchronisée",

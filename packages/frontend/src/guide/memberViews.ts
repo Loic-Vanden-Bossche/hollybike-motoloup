@@ -11,7 +11,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-02-01-clair",
 			title: "Vous avez reçu une invitation",
-			pins: [pin(2, 11.5, 68.9, 76.9, 6.2, "Touchez « J’ai une invitation », sous le bouton orange.")],
+			pins: [pin(2, 11.5, 68.9, 76.9, 6.2, "Touchez « J’ai une invitation », sous « Se connecter ».")],
 		},
 		{
 			image: "club-02-04-qr",
@@ -28,12 +28,27 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-02-01-clair",
 			title: "Retrouver votre compte",
-			pins: [pin(1, 11.2, 32.1, 77.3, 6.9, "Entrez la même adresse e-mail que lors de votre inscription."), pin(2, 43.8, 47.4, 44.2, 4.3, "En cas d’oubli, touchez « Mot de passe oublié ? » sous la case du mot de passe.")],
+			pins: [pin(1, 11.2, 32.1, 77.3, 6.9, "Entrez la même adresse e-mail que lors de votre inscription.")],
+		},
+		{
+			image: "acces-refus",
+			title: "Vérifier ses identifiants",
+			pins: [pin(2, 12, 28.5, 76, 6, "Le message reste au-dessus de l’adresse. Corrigez la saisie ou touchez « Mot de passe oublié ? ».")],
 		},
 		{
 			image: "club-02-07-recuperer",
 			title: "Recevoir un nouveau lien",
-			pins: [pin(2, 60.8, 62.2, 26.2, 6.9, "Vérifiez votre adresse, puis touchez « Envoyer ». Ouvrez ensuite votre boîte mail.")],
+			pins: [pin(3, 66, 62.5, 25.6, 7, "Vérifiez votre adresse, puis touchez « Envoyer ». Ouvrez ensuite votre boîte mail.")],
+		},
+		{
+			image: "acces-envoi",
+			title: "Après la demande de réinitialisation",
+			pins: [pin(4, 12, 26, 76, 10.8, "Vérifiez votre boîte mail et ouvrez le dernier lien reçu.")],
+		},
+		{
+			image: "acces-indisponible",
+			title: "Quand le club ne peut pas envoyer de lien",
+			pins: [pin(5, 9.5, 37.2, 81, 8.6, "Si la réinitialisation est indisponible sur ce serveur, contactez un administrateur du club.")],
 		},
 	],
 	reperes: [
@@ -43,9 +58,14 @@ export const memberViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 4.2, 92, 29.6, 6.9, "« Sorties » ouvre votre agenda."), pin(2, 35.4, 92, 29.2, 6.9, "« Explorer » permet de chercher une personne, une sortie ou un outil.")],
 		},
 		{
+			image: "explorer-reprise",
+			title: "Relancer la recherche des profils",
+			pins: [pin(3, 4.1, 21.9, 91.8, 8.4, "Touchez « Réessayer ». L’accès à « Garage et entretien » reste disponible.")],
+		},
+		{
 			image: "club-03-a03",
 			title: "Votre espace et vos messages",
-			pins: [pin(3, 66.2, 92, 29.2, 6.9, "Touchez « Profil » en bas à droite pour retrouver votre carnet."), pin(4, 83.8, 0.4, 11.9, 5.3, "La cloche en haut à droite ouvre les notifications.")],
+			pins: [pin(4, 66.2, 92, 29.2, 6.9, "Touchez « Profil » en bas à droite pour retrouver votre carnet."), pin(5, 83.8, 0.4, 11.9, 5.3, "La cloche en haut à droite ouvre les notifications.")],
 		},
 	],
 	"outils-android": [
@@ -113,12 +133,17 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-15-a05",
 			title: "Dans vos notifications",
-			pins: [pin(1, 42.7, 7.3, 40.8, 6.6, "« À lire » affiche seulement les nouveautés. Touchez « Toutes » pour revoir un message."), pin(2, 85.8, 0.7, 12.3, 5, "Les deux curseurs en haut à droite ouvrent « Mes alertes ».")],
+			pins: [pin(1, 42.7, 7.3, 40.8, 6.6, "« À lire » affiche seulement les nouveautés. Touchez « Toutes » pour revoir un message."), pin(3, 85.8, 0.7, 12.3, 5, "Les deux curseurs en haut à droite ouvrent « Mes alertes ».")],
+		},
+		{
+			image: "notifications-suite",
+			title: "Reprendre la lecture de la liste",
+			pins: [pin(2, 4.1, 85.8, 91.8, 10.4, "Touchez « Réessayer » pour charger les messages précédents sans quitter « À lire ».")],
 		},
 		{
 			image: "club-15-a02",
 			title: "Choisir les alertes du club",
-			pins: [pin(3, 74.2, 37.7, 16.9, 39.1, "Activez les alertes souhaitées, puis touchez « Enregistrer » tout en bas.")],
+			pins: [pin(4, 74.2, 37.7, 16.9, 39.1, "Activez les alertes souhaitées, puis touchez « Enregistrer » tout en bas.")],
 		},
 	],
 	agenda: [
@@ -128,19 +153,29 @@ export const memberViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 34.2, 6.6, 31.5, 6, "Touchez « Club », puis le nom de la sortie dans la liste.")],
 		},
 		{
+			image: "agenda-actualiser",
+			title: "Actualiser les sorties déjà affichées",
+			pins: [pin(2, 4.1, 14.3, 91.8, 8, "Vérifiez à nouveau les dates en touchant « Réessayer ».")],
+		},
+		{
+			image: "agenda-suite",
+			title: "Afficher les sorties suivantes",
+			pins: [pin(3, 4.1, 80.6, 91.8, 8, "Touchez « Réessayer » en bas de la liste pour obtenir les dates suivantes.")],
+		},
+		{
 			image: "club-03-xfiche",
 			title: "Vérifier le rendez-vous",
-			pins: [pin(2, 4.6, 52.6, 90.4, 10.1, "Cherchez la date et le lieu dans « Avant le départ ». Ici, le lieu reste à préciser.")],
+			pins: [pin(4, 4.6, 52.6, 90.4, 10.1, "Cherchez la date et le lieu dans « Avant le départ ». Ici, le lieu reste à préciser.")],
 		},
 		{
 			image: "club-07-a02",
 			title: "Choisir votre place",
-			pins: [pin(3, 5.8, 82, 88.5, 7.9, "Sélectionnez « Avec ma moto » pour conduire. Pour être passager, touchez le nom d’un pilote.")],
+			pins: [pin(5, 5.8, 82, 88.5, 7.9, "Sélectionnez « Avec ma moto » pour conduire. Pour être passager, touchez le nom d’un pilote.")],
 		},
 		{
 			image: "club-03-a01",
 			title: "Dans « Mes sorties »",
-			pins: [pin(4, 50.4, 33, 20.4, 3.9, "La mention « Inscrit » apparaît près de l’heure de départ.")],
+			pins: [pin(6, 50.4, 33, 20.4, 3.9, "La mention « Inscrit » apparaît près de l’heure de départ.")],
 		},
 	],
 	passager: [

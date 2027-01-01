@@ -176,6 +176,21 @@ Les captures proviennent de l’application avec des données fictives. Elles mo
 | Carte et hors connexion | Les repères enregistrés restent consultables sans carte ni position GPS. Le choix des couches, les notes et le rendez-vous utilisent les panneaux du club. Les sources cartographiques restent accessibles par le bouton d’information ou les crédits de la carte. |
 | Photos, mémos et liens | Tester le zoom, le retour et le cas d’une image indisponible. Fermer le mémo par la croix ou par **Arrêter la lecture** doit arrêter le son. Si le navigateur est indisponible, seul **Copier le lien** demande la copie de l’adresse. |
 
+### Reprendre une action interrompue sur Android · 31 décembre 2026
+
+![Une actualisation manquée dans l’agenda, les filtres du carnet et les photos conservées sur l’appareil](medias/reprise-carnet-photos.webp)
+
+Les trois captures utilisent des données fictives. Pour vérifier ces parcours, essayer une première fois avec la connexion, la couper au moment de charger la suite puis la rétablir. Vérifier également le retour Android et la fermeture par la croix avec le texte agrandi.
+
+| Parcours | Comportement attendu |
+|---|---|
+| [Connexion et récupération](../packages/app/lib/auth/screens/login_screen.dart) | Un refus reste visible au-dessus des champs. La carte revient sur le message et le mot de passe est masqué. Dans **Mot de passe oublié ?**, deux appuis rapides sur **Envoyer** déclenchent une seule demande. Pendant l’envoi, l’adresse et le serveur restent fixes. En cas d’échec, le formulaire reste disponible pour corriger l’adresse ou relancer. Le retour après succès préserve la confidentialité du compte. |
+| [Agenda](../packages/app/lib/event/widgets/events_list/events_sections_list.dart) | **Sorties non actualisées** apparaît avant les dates quand l’actualisation échoue. Si seule la suite manque, **Réessayer** se trouve après la dernière sortie chargée. Les listes du club et du profil conservent leurs éléments pendant une coupure. Vérifier qu’un changement de compte écarte aussi une réponse tardive de l’ancien compte. |
+| [Notifications](../packages/app/lib/notification/inbox_screen.dart) | Après **Voir les précédentes**, une panne laisse les messages visibles. **Réessayer** reprend au même endroit et garde **Toutes** ou **À lire**. Changer de filtre charge une nouvelle liste. |
+| [Explorer](../packages/app/lib/search/bloc/search_bloc.dart) | Les recherches de profils et de sorties avancent indépendamment. Si les profils manquent, charger d’autres sorties doit laisser **Profils indisponibles** à l’écran, et inversement. **Réessayer** redemande uniquement la page en échec. La saisie d’une nouvelle recherche écarte les réponses tardives. Les outils locaux restent accessibles. |
+| [Carnet de route](../packages/app/lib/profile/rider/journal_filter.dart) | Choisir le tri, le mois, la pratique ou la moto depuis **Trier et filtrer**. Fermer sans appliquer préserve les choix précédents. **Réinitialiser** puis **Appliquer** garde les mots recherchés. Quand le résultat est vide, **Effacer les filtres** retire aussi ces mots. Les deux actions conservent l’onglet. Les longues listes acceptent plusieurs mots dans le désordre, avec ou sans accents. |
+| [Photos conservées](../packages/app/lib/solo/retained_photos.dart) | Supprimer le dernier tracé synchronisé depuis un autre appareil. Dans **Explorer**, vérifier que **Mes balades privées** reste proposé sur le téléphone contenant des photos. Les vignettes restent accessibles en paysage. Agrandir une photo, l’exporter, puis tester l’annulation de la suppression. Changer de compte pendant la confirmation et vérifier que la photo disparaît de l’écran et que la suppression est bloquée. |
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |

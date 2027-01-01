@@ -32,7 +32,10 @@ export const members: Article[] = [
 		audience: "tous",
 		steps: [
 			"Si le compte existe déjà, revenez à **Se connecter**. Utilisez l’adresse e-mail du compte et le serveur du club, surtout si vous appartenez à plusieurs clubs.",
-			"Si vous avez oublié votre mot de passe, choisissez **Mot de passe oublié ?** et indiquez cette adresse. Ouvrez le dernier lien reçu, choisissez le nouveau mot de passe puis reconnectez-vous.",
+			"En cas de refus, lisez le message au-dessus des champs. Vérifiez votre adresse et votre mot de passe. Si le serveur affiché est incorrect, touchez **Modifier**.",
+			"En cas d’oubli, touchez **Mot de passe oublié ?**. Vérifiez l’adresse e-mail et le serveur. Touchez **Envoyer** une seule fois.",
+			"Au retour sur **Connexion**, le message confirme la demande. Si cette adresse correspond à un compte, ouvrez le dernier lien reçu par e-mail, choisissez un nouveau mot de passe puis reconnectez-vous.",
+			"Si la fenêtre reste ouverte, lisez le message. Après une coupure, vérifiez la connexion puis touchez **Envoyer**. Si vous lisez **Réinitialisation indisponible**, contactez un administrateur du club.",
 			"Si l’inscription s’est interrompue, vérifiez votre connexion et essayez de vous connecter. La création du compte peut avoir réussi avant la coupure.",
 			"Si l’invitation est indiquée comme expirée ou invalide, demandez un nouveau lien à l’administrateur. Si le téléphone indique une session illisible, déverrouillez-le et utilisez **Réessayer**.",
 		],
@@ -54,6 +57,7 @@ export const members: Article[] = [
 		steps: [
 			"Dans **Sorties**, ouvrez une date pour préparer le départ. Utilisez **Club** pour découvrir les autres sorties et **Archives** pour retrouver les anciennes.",
 			"Dans **Explorer**, recherchez un profil ou une sortie, lancez une balade personnelle ou ouvrez **Identité du club**. Votre association peut renommer les rubriques **Mon club** et **Profils**.",
+			"Si le message **Profils indisponibles** ou **Sorties indisponibles** apparaît, les autres résultats restent utilisables. Touchez **Réessayer** près du message pour charger les résultats manquants.",
 			"Dans **Profil**, consultez vos sorties, vos photos et vos trajets. **Mon espace moto** regroupe votre carnet, votre garage et vos badges. La rubrique s’appelle **Mes deux-roues** si un vélo ou une balade à vélo est enregistré sur ce téléphone.",
 			"Ouvrez la **cloche** pour accéder aux alertes. Le menu des **trois points** sur la fiche d’une sortie regroupe les actions disponibles pour votre rôle.",
 		],
@@ -137,6 +141,7 @@ export const members: Article[] = [
 		audience: "membre",
 		steps: [
 			"Depuis **Sorties**, touchez la cloche. Consultez **À lire** pour les nouveautés ou **Toutes** pour retrouver un message déjà ouvert.",
+			"En bas de la liste, touchez **Voir les précédentes**. Si le chargement échoue, utilisez **Réessayer** sous le dernier message. Votre filtre et les notifications déjà affichées sont conservés.",
 			"Ouvrez les réglages de **Mes alertes**, également accessibles dans **Profil** via la roue dentée puis **Notifications**.",
 			"Autorisez les notifications Android quand le téléphone le propose. Choisissez les alertes du club utiles pour vos sorties, selon les options du serveur.",
 			"Si rien n’arrive, vérifiez les autorisations de HollyBike dans les paramètres Android, puis revenez dans l’application et contrôlez l’état des alertes du club. Consultez aussi la boîte directement.",
@@ -154,6 +159,8 @@ export const members: Article[] = [
 		audience: "membre",
 		steps: [
 			"Dans **Sorties**, choisissez **Club**, puis touchez la date qui vous intéresse. Vous pouvez aussi ouvrir le lien de la sortie reçu d’un membre.",
+			"Si vous voyez **Sorties non actualisées**, les dates visibles peuvent avoir changé. Touchez **Réessayer** en haut de la liste avant de vérifier votre départ.",
+			"Pour consulter les dates suivantes, faites défiler la liste ou touchez **Voir la suite**. Si la suite ne se charge pas, utilisez **Réessayer** après la dernière sortie visible.",
 			"Dans **Aperçu**, vérifiez la date, l’heure, le lieu de départ, la distance et les dépenses annoncées. Dans **Carte**, repérez le rendez-vous et les étapes disponibles. Pour connaître les sources de la carte, touchez le symbole d’information ou les crédits en bas de la carte.",
 			"Ouvrez les inscriptions. Pour conduire votre moto, choisissez **Avec ma moto** puis **Rejoindre**. Pour monter avec un pilote, sélectionnez sa selle avant de confirmer.",
 			"Revenez à **Mes sorties** et vérifiez la mention **Inscrit**. Si vous avez rejoint une liste d’attente, attendez une proposition et confirmez-la dans le délai indiqué.",

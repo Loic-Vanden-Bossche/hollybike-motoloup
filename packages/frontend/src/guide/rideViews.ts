@@ -369,12 +369,22 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-carnet",
 			title: "Les trajets dans Mon espace moto",
-			pins: [pin(2, 3.9, 15.7, 56.5, 4.8, "Choisissez « Tous », « Club » ou « Privés » pour limiter les trajets affichés."), pin(3, 66.3, 23.3, 26.7, 4.4, "Sur la carte « Mes routes », touchez « Explorer » pour l’agrandir.")],
+			pins: [pin(2, 3.9, 15.7, 56.5, 4.8, "Choisissez « Tous », « Club » ou « Privés » pour limiter les trajets affichés."), pin(5, 66.3, 23.3, 26.7, 4.4, "Sur la carte « Mes routes », touchez « Explorer » pour l’agrandir.")],
+		},
+		{
+			image: "carnet-filtres",
+			title: "Ajuster les trajets visibles",
+			pins: [pin(3, 6.8, 65.2, 86.4, 21.2, "Vérifiez le tri, le mois et la moto, puis touchez « Appliquer ».")],
+		},
+		{
+			image: "carnet-recherche-vide",
+			title: "Retrouver les trajets de l’onglet",
+			pins: [pin(4, 25, 47, 50, 6.7, "Touchez « Effacer les filtres » pour retirer aussi la recherche. Ici, vous restez dans « Club ».")],
 		},
 		{
 			image: "ride-cols",
 			title: "Les cols repérés sur vos trajets",
-			pins: [pin(4, 6.3, 52.3, 87.5, 8.5, "Touchez le nom du col pour retrouver les trajets où vous êtes passé à proximité.")],
+			pins: [pin(6, 6.3, 52.3, 87.5, 8.5, "Touchez le nom du col pour retrouver les trajets où vous êtes passé à proximité.")],
 		},
 	],
 	"moto-bilan": [
@@ -421,6 +431,16 @@ export const rideViews: Record<string, GuideView[]> = {
 			image: "ride-photo",
 			title: "Une photo dans la galerie privée du téléphone",
 			pins: [pin(2, 3.5, 67.5, 23.5, 10.7, "Vérifiez que vous avez une autre copie de cette photo avant de supprimer la balade.")],
+		},
+		{
+			image: "photos-conservees",
+			title: "Photos encore présentes sur le téléphone",
+			pins: [pin(3, 4.1, 28.9, 29.2, 13.5, "Touchez la vignette du cliché à conserver.")],
+		},
+		{
+			image: "photo-privee",
+			title: "Enregistrer une copie",
+			pins: [pin(4, 60, 0.95, 12.3, 5.7, "Touchez le symbole de partage pour exporter la photo."), pin(5, 72.3, 0.95, 12.3, 5.7, "La corbeille efface la photo après confirmation. Vérifiez d’abord la copie exportée.")],
 		},
 	],
 	"moto-export": [
