@@ -594,6 +594,206 @@ void main() {
     });
   }
 
+  for (final size in [
+    const Size(480, 320),
+    const Size(540, 368),
+    const Size(320, 480),
+    const Size(740, 330),
+  ]) {
+    testWidgets(
+      'a local route leaves readable distances and full touch targets at $size',
+      (t) async {
+        t.view
+          ..devicePixelRatio = 1
+          ..physicalSize = size;
+        addTearDown(t.view.reset);
+        const safe = EdgeInsets.only(top: 24, bottom: 32);
+        final session = GuideSession(route)
+          ..accept(GuideFix(point(60), feed.now, 3, 0, 0), feed.now);
+        const street = 'Avenue du Général de Gaulle, Saint-Paul-de-Varces';
+        final key = GlobalKey();
+        final tapped = <GuideSection>[];
+        Future<void> render({Widget? feedback}) async {
+          await t.pumpWidget(
+            MaterialApp(
+              theme: HollyTheme.club(Brightness.dark, {
+                'accent': '#48dcc8',
+                'action': '#fa935d',
+              }),
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  padding: safe,
+                  textScaler: const TextScaler.linear(2),
+                  disableAnimations: true,
+                ),
+                child: RepaintBoundary(
+                  key: key,
+                  child: GuidePanel(
+                    title: 'Traversée de la Chartreuse',
+                    scene: GuideScene(
+                      hasCrew: true,
+                      connected: true,
+                      alerts: [
+                        if (feedback == null)
+                          const GuideAlert(
+                            'road',
+                            'Gravillons',
+                            street,
+                            Icons.warning_amber_rounded,
+                            distance: 150,
+                            urgent: true,
+                          ),
+                      ],
+                    ),
+                    banner: feedback,
+                    session: session,
+                    day: false,
+                    voice: true,
+                    recalculate: false,
+                    preparing: false,
+                    online: true,
+                    now: feed.now,
+                    onVoice: () {},
+                    onSun: () {},
+                    onRecalculate: () {},
+                    onDetails: () {},
+                    retry: () {},
+                    onSection: tapped.add,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await t.pumpAndSettle();
+        }
+
+        await render();
+        final suffix = size.width.toInt();
+        await capture(t, key, 'arret-$suffix');
+        final clear = t
+            .widget<GuideCanvas>(find.byType(GuideCanvas))
+            .insets
+            .deflateRect(Offset.zero & size);
+        expect(clear.shortestSide, greaterThanOrEqualTo(120));
+        for (final label in [
+          '240 m',
+          'Tournez à droite',
+          'TRACÉ LOCAL',
+          'Gravillons',
+          'Recalcul',
+          'Trajet',
+          'Météo +',
+          'Trafic indisponible',
+        ]) {
+          final bounds = t.getRect(find.text(label));
+          expect(clear.overlaps(bounds), isFalse, reason: label);
+          expect(
+            safe.deflateRect(Offset.zero & size).contains(bounds.center),
+            isTrue,
+            reason: label,
+          );
+        }
+        expect(t.getRect(find.text('240 m')).height, greaterThanOrEqualTo(22));
+        expect(
+          t.getRect(find.text('Gravillons')).height,
+          greaterThanOrEqualTo(14),
+        );
+        expect(find.text(street), findsOneWidget);
+        for (final label in [
+          'Voix',
+          'Recalcul',
+          'Trajet',
+          'Météo +',
+          'Trafic indisponible',
+        ]) {
+          final tap = find
+              .ancestor(of: find.text(label), matching: find.byType(InkWell))
+              .first;
+          expect(
+            t.getRect(tap).shortestSide,
+            greaterThanOrEqualTo(48),
+            reason: label,
+          );
+        }
+        await t.tap(find.text('Trafic indisponible'));
+        expect(tapped, [GuideSection.traffic]);
+        var undone = false;
+        await render(
+          feedback: GuideFeedbackBanner(
+            message: 'Pause essence ajoutée',
+            detail: 'Retour au km 12,5',
+            day: false,
+            onUndo: () => undone = true,
+          ),
+        );
+        await capture(t, key, 'pause-$suffix');
+        final undo = find.widgetWithText(TextButton, 'Annuler');
+        expect(t.getRect(undo).shortestSide, greaterThanOrEqualTo(48));
+        await t.tap(undo);
+        expect(undone, isTrue);
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'trip shortcuts stay distinct and the voice menu can repeat a turn',
+    (t) async {
+      const size = Size(390, 844);
+      t.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(t.view.reset);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final session = GuideSession(route)
+        ..accept(GuideFix(point(60), now, 3, 0, 0), now);
+      final key = GlobalKey();
+      int repeat = 0;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: RepaintBoundary(
+            key: key,
+            child: GuideDetails(
+              scene: scene(session),
+              session: session,
+              theme: HollyTheme.dark,
+              online: true,
+              onlineMap: true,
+              onClose: () {},
+              onRefresh: () {},
+              onRadar: (_) {},
+              onMap: (_) {},
+              onWeather: (_) {},
+              onFuel: () {},
+              onGroup: () {},
+              onRepeat: () => repeat++,
+              onOptions: (_) {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(find.text('Mon groupe')).bottom,
+        lessThan(t.getRect(find.text('Stations')).top),
+      );
+      await capture(t, key, 'ride-trajet');
+      final voice = find.text('Voix et intercom');
+      await t.scrollUntilVisible(voice, 180);
+      await t.pumpAndSettle();
+      await t.tap(voice);
+      await t.pumpAndSettle();
+      await Scrollable.ensureVisible(t.element(voice), alignment: .08);
+      await t.pumpAndSettle();
+      await capture(t, key, 'ride-voix');
+      await t.tap(find.text('Répéter la consigne'));
+      expect(repeat, 1);
+      expect(t.takeException(), isNull);
+    },
+  );
+
   for (final (name, width, height, scale) in [
     ('jour', 390.0, 815.0, 1.0),
     ('nuit', 390.0, 815.0, 1.0),

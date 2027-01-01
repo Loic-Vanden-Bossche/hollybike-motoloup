@@ -284,7 +284,7 @@ class GuidePanel extends StatelessWidget {
     }
 
     // Keep the distance and action in the same place as street names change.
-    final direction = DecoratedBox(
+    Widget direction(bool dense) => DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
         boxShadow: shadow,
@@ -300,12 +300,14 @@ class GuidePanel extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: dense ? 9 : 12,
+          vertical: dense ? 5 : 9,
+        ),
         child: Row(
           children: [
-            Flexible(
-              flex: 3,
-              fit: FlexFit.tight,
+            SizedBox(
+              width: dense ? 48 : (after != null ? 58 : 78),
               child: AnimatedSwitcher(
                 duration: duration,
                 child: FittedBox(
@@ -336,7 +338,8 @@ class GuidePanel extends StatelessWidget {
                     child: Row(
                       spacing: 8,
                       children: [
-                        Flexible(
+                        Expanded(
+                          flex: 6,
                           child: fit(
                             main,
                             42,
@@ -345,28 +348,31 @@ class GuidePanel extends StatelessWidget {
                           ),
                         ),
                         if (roadBadge || statusOnSign)
-                          Container(
-                            constraints: BoxConstraints(
-                              maxWidth: statusOnSign ? 90 : 66,
-                              maxHeight: 28,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 4,
-                              horizontal: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors == null
-                                  ? signInk.withValues(alpha: .14)
-                                  : signInk,
-                              border: Border.all(
-                                color: signInk.withValues(alpha: .31),
+                          Flexible(
+                            flex: statusOnSign ? 5 : 4,
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxWidth: statusOnSign ? 90 : 66,
+                                maxHeight: 28,
                               ),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: fit(
-                              statusOnSign ? status : note,
-                              statusOnSign ? 11 : 15,
-                              colors == null ? signInk : turnColor,
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 4,
+                                horizontal: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors == null
+                                    ? signInk.withValues(alpha: .14)
+                                    : signInk,
+                                border: Border.all(
+                                  color: signInk.withValues(alpha: .31),
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: fit(
+                                statusOnSign ? status : note,
+                                statusOnSign ? 11 : 15,
+                                colors == null ? signInk : turnColor,
+                              ),
                             ),
                           ),
                       ],
@@ -390,7 +396,7 @@ class GuidePanel extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               SizedBox(
-                width: 40,
+                width: dense ? 32 : 40,
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Column(
@@ -450,6 +456,7 @@ class GuidePanel extends StatelessWidget {
       String? tooltip,
       String? state,
     }) => Expanded(
+      flex: state != null || label.length > 7 ? 5 : 4,
       child: Tooltip(
         message: tooltip ?? label,
         child: Semantics(
@@ -457,7 +464,7 @@ class GuidePanel extends StatelessWidget {
           child: TextButton(
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 5),
               backgroundColor: selected ? selectedFill : bg,
               foregroundColor: selected ? selectedInk : ink,
               side: selected ? null : controlBorder,
@@ -468,48 +475,51 @@ class GuidePanel extends StatelessWidget {
               ),
             ),
             onPressed: onPressed,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: [
-                Icon(
-                  icon,
-                  size: 18,
-                  color: !selected && onPressed != null
-                      ? colors?.secondary
-                      : null,
-                ),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.15,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        if (state != null)
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.28,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 5,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: !selected && onPressed != null
+                        ? colors?.secondary
+                        : null,
+                  ),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            state,
-                            style: TextStyle(
-                              color: selected
-                                  ? selectedInk
-                                  : ink.withValues(alpha: .75),
-                              fontSize: 11,
-                              height: 1.2,
-                              fontWeight: FontWeight.w600,
+                            label,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                      ],
+                          if (state != null)
+                            Text(
+                              state,
+                              style: TextStyle(
+                                color: selected
+                                    ? selectedInk
+                                    : ink.withValues(alpha: .75),
+                                fontSize: 11,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -525,9 +535,11 @@ class GuidePanel extends StatelessWidget {
         ? 'Voix active'
         : 'Activer la voix';
     final compactControls = done || locked;
-    final instruments = floating(
+    Widget instruments(bool dense) => floating(
       Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+        padding: dense
+            ? const EdgeInsets.all(4)
+            : const EdgeInsets.fromLTRB(8, 8, 8, 7),
         child: Column(
           children: [
             Expanded(
@@ -543,7 +555,7 @@ class GuidePanel extends StatelessWidget {
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
                           backgroundColor: selectedFill,
-                          foregroundColor: colors?.onSecondaryFixed ?? panel,
+                          foregroundColor: selectedInk,
                           // Guidance has its own day/night switch and ink pair.
                           backgroundBuilder:
                               Theme.of(context).extension<ClubFinish>() == null
@@ -646,7 +658,7 @@ class GuidePanel extends StatelessWidget {
               ),
             ),
             if (!compactControls) ...[
-              const SizedBox(height: 8),
+              SizedBox(height: dense ? 4 : 8),
               Row(
                 spacing: 6,
                 children: [
@@ -732,22 +744,48 @@ class GuidePanel extends StatelessWidget {
           final safe = MediaQuery.paddingOf(context);
           final size = constraints.biggest;
           final room = safe.deflateRect(Offset.zero & size);
-          final wide = room.width >= 500 && room.width > room.height * 1.18;
+          final wide = room.width >= 444 && room.width > room.height * 1.18;
           final compact = wide || room.height < 670;
-          final margin = compact ? 8.0 : 14.0;
-          final gap = compact ? 6.0 : 10.0;
-          final width = (wide ? room.width * .46 : room.width - margin * 2)
-              .clamp(0.0, wide ? 374.0 : 490.0);
-          final signHeight = compact ? 86.0 : 102.0;
-          final topHeight = signHeight + (showStrip ? gap + 48 : 0);
-          final speedSize = compact ? 60.0 : 70.0;
-          final dockHeight =
-              (compact ? 120.0 : 124.0) - (compactControls ? 56.0 : 0);
+          // Keep the 48 dp controls at their native size. In short landscape
+          // windows the conditions strip fits below the map, beside the dock.
+          final dense = room.height < (wide ? 350 : 494);
+          final (
+            margin,
+            gap,
+            preferredSign,
+            speedSize,
+            fullDock,
+            smallDock,
+          ) = dense
+              ? (4.0, 4.0, 76.0, 56.0, 108.0, 56.0)
+              : compact
+              ? (8.0, 6.0, 86.0, 60.0, 120.0, 64.0)
+              : (14.0, 10.0, 102.0, 70.0, 124.0, 68.0);
+          final width = wide
+              ? (room.width * .46)
+                    .clamp(304.0, 374.0)
+                    .clamp(0.0, room.width - 188)
+              : (room.width - margin * 2).clamp(0.0, 490.0);
+          final dockHeight = compactControls ? smallDock : fullDock;
           final bottomHeight = speedSize + gap + dockHeight;
-          final scale =
-              ((room.height - 2 * margin - (wide ? gap : 118)) /
-                      (topHeight + bottomHeight))
-                  .clamp(0.0, 1.0);
+          final available =
+              room.height - 2 * margin - (wide ? gap : 120 + gap * 2);
+          // Budget for the parked dock even while moving. The map and
+          // conditions must not jump to the other side at every stop.
+          final headroom = available - speedSize - gap - fullDock;
+          final sideStrip =
+              wide && showStrip && preferredSign + gap + 48 > headroom;
+          final signHeight =
+              (headroom - (showStrip && !sideStrip ? gap + 48 : 0)).clamp(
+                64.0,
+                preferredSign,
+              );
+          final topHeight =
+              signHeight + (showStrip && !sideStrip ? gap + 48 : 0);
+          final scale = (available / (topHeight + bottomHeight)).clamp(
+            0.0,
+            1.0,
+          );
           final x = wide
               ? room.left + margin
               : room.center.dx - width * scale / 2;
@@ -756,7 +794,7 @@ class GuidePanel extends StatelessWidget {
                   x + width * scale + gap,
                   room.top,
                   safe.right,
-                  safe.bottom,
+                  safe.bottom + (sideStrip ? margin + 48 + gap : 0),
                 )
               : EdgeInsets.fromLTRB(
                   safe.left,
@@ -826,14 +864,22 @@ class GuidePanel extends StatelessWidget {
                 key: const ValueKey('guide-overlay'),
                 child: Stack(
                   children: [
+                    if (sideStrip)
+                      Positioned(
+                        left: insets.left,
+                        right: safe.right + margin,
+                        bottom: safe.bottom + margin,
+                        height: 48,
+                        child: floating(strip, 16),
+                      ),
                     place(
                       top: true,
                       height: topHeight,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SizedBox(height: signHeight, child: direction),
-                          if (showStrip) ...[
+                          SizedBox(height: signHeight, child: direction(dense)),
+                          if (showStrip && !sideStrip) ...[
                             SizedBox(height: gap),
                             Padding(
                               padding: EdgeInsets.symmetric(
@@ -942,7 +988,10 @@ class GuidePanel extends StatelessWidget {
                             ),
                           ),
                           SizedBox(height: gap),
-                          SizedBox(height: dockHeight, child: instruments),
+                          SizedBox(
+                            height: dockHeight,
+                            child: instruments(dense),
+                          ),
                         ],
                       ),
                     ),
@@ -994,24 +1043,28 @@ class GuideFeedbackBanner extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: SizedBox(
                         width: constraints.maxWidth,
-                        child: Text.rich(
-                          TextSpan(
-                            text: message,
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            children: [
-                              if (detail case final text?)
-                                TextSpan(
-                                  text: '\n$text',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.15,
+                          child: Text.rich(
+                            TextSpan(
+                              text: message,
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 13,
+                                height: 1.16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              children: [
+                                if (detail case final text?)
+                                  TextSpan(
+                                    text: '\n$text',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1025,9 +1078,15 @@ class GuideFeedbackBanner extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: ink,
                     minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                   ),
-                  child: const Text('Annuler'),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 58),
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Annuler'),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -1073,31 +1132,40 @@ class _Warning extends StatelessWidget {
                 children: [
                   Icon(alert.icon, size: 22, color: color),
                   Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            alert.title,
-                            style: TextStyle(
-                              fontSize: 17,
-                              color: color,
-                              fontWeight: FontWeight.w900,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Flexible(
+                          flex: 4,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              alert.title,
+                              style: TextStyle(
+                                fontSize: 17,
+                                color: color,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
-                          if (alert.detail.isNotEmpty)
-                            Text(
-                              alert.detail.characters.take(28).toString(),
+                        ),
+                        if (alert.detail.isNotEmpty)
+                          MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.3,
+                            child: Text(
+                              alert.detail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13,
+                                height: 1.25,
                                 color: color,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                   if (alert.distance != null || more > 0)
@@ -1160,6 +1228,7 @@ class _RideStrip extends StatelessWidget {
         _ => 'Trafic',
       };
       return Expanded(
+        flex: section == GuideSection.traffic ? 5 : 4,
         child: Semantics(
           label: label.startsWith(name) ? label : '$name · $label',
           button: tap != null,
@@ -1167,37 +1236,55 @@ class _RideStrip extends StatelessWidget {
           excludeSemantics: true,
           child: InkWell(
             onTap: tap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Icon(
-                        icon,
-                        size: 20,
-                        color: muted ? ink.withValues(alpha: .62) : accent,
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final narrow = bounds.maxWidth < 86;
+                final verbose = label.length > 12;
+                final symbol = Icon(
+                  icon,
+                  size: narrow ? 16 : 20,
+                  color: muted ? ink.withValues(alpha: .62) : accent,
+                );
+                final text = ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.25,
+                    child: Text(
+                      label,
+                      softWrap: verbose,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.12,
+                        fontWeight: FontWeight.w800,
+                        color: ink,
                       ),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 112),
-                        child: Text(
-                          label,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.12,
-                            fontWeight: FontWeight.w800,
-                            color: ink,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                );
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: narrow ? 2 : 5),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: narrow
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 2,
+                              children: [if (!verbose) symbol, text],
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                if (!verbose || bounds.maxWidth >= 138) symbol,
+                                text,
+                              ],
+                            ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),

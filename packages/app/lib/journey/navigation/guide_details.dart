@@ -3,6 +3,8 @@ import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/offline/rescue/rescue_tools.dart';
 import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/event/group/ride_group.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../loops/return_review.dart';
@@ -95,23 +97,19 @@ class GuideDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Text(
-            title,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
+          padding: const EdgeInsets.only(top: 20, bottom: 8),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: c.secondary,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ),
-        Material(
-          color: c.primaryContainer,
-          clipBehavior: Clip.antiAlias,
-          borderRadius: BorderRadius.circular(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          ),
-        ),
+        RideActions(children: children),
       ],
     );
     Widget line(
@@ -154,361 +152,342 @@ class GuideDetails extends StatelessWidget {
         onPopInvokedWithResult: (popped, _) {
           if (!popped) onClose();
         },
-        child: Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              tooltip: 'Retour au guidage',
-              onPressed: onClose,
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
-            title: FittedBox(child: Text(title)),
-            actions: [
-              if (online &&
-                  !session.arrived &&
-                  (show(GuideSection.weather) || show(GuideSection.traffic)))
-                IconButton(
-                  tooltip: 'Actualiser les conditions',
-                  onPressed: scene.loading ? null : onRefresh,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-            ],
-          ),
-          body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-              children: [
-                if (session.original.cycling &&
-                    focus == null &&
-                    onOptions != null)
-                  section('Configurer le compteur', [
-                    SwitchListTile(
-                      value: options.cycleSport,
-                      title: const Text('Vue sportive'),
-                      subtitle: Text(
-                        options.cycleSport
-                            ? 'Pente et montée restante'
-                            : 'Vue balade · prochaine pause et relief',
-                      ),
-                      onChanged: (v) =>
-                          onOptions!(options.copyWith(cycleSport: v)),
+        child: EventWorkspace(
+          title: title,
+          onBack: onClose,
+          backTooltip: 'Retour au guidage',
+          actions: [
+            if (online &&
+                !session.arrived &&
+                (show(GuideSection.weather) || show(GuideSection.traffic)))
+              IconButton(
+                tooltip: 'Actualiser les conditions',
+                onPressed: scene.loading ? null : onRefresh,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+          ],
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            children: [
+              if (session.original.cycling &&
+                  focus == null &&
+                  onOptions != null)
+                section('Configurer le compteur', [
+                  _GuideOption(
+                    value: options.cycleSport,
+                    title: const Text('Vue sportive'),
+                    subtitle: Text(
+                      options.cycleSport
+                          ? 'Pente et montée restante'
+                          : 'Vue balade · prochaine pause et relief',
                     ),
-                    SwitchListTile(
-                      value: options.vibrate,
-                      title: const Text('Vibrer avant un virage'),
-                      subtitle: const Text(
-                        'Selon les réglages du téléphone, à moins de 30 m.',
-                      ),
-                      onChanged: (v) {
-                        if (v) HapticFeedback.heavyImpact();
-                        onOptions!(options.copyWith(vibrate: v));
-                      },
+                    onChanged: (v) =>
+                        onOptions!(options.copyWith(cycleSport: v)),
+                  ),
+                  _GuideOption(
+                    value: options.vibrate,
+                    title: const Text('Vibrer avant un virage'),
+                    subtitle: const Text(
+                      'Selon les réglages du téléphone, à moins de 30 m.',
                     ),
-                  ]),
-                if (focus == null &&
-                    backgroundIssue != null &&
-                    !session.arrived)
-                  Semantics(
-                    liveRegion: true,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: c.errorContainer,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.notifications_off_rounded,
-                            color: c.onErrorContainer,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              backgroundIssue!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: c.onErrorContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
+                    onChanged: (v) {
+                      if (v) HapticFeedback.heavyImpact();
+                      onOptions!(options.copyWith(vibrate: v));
+                    },
+                  ),
+                ]),
+              if (focus == null && backgroundIssue != null && !session.arrived)
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: c.errorContainer,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.notifications_off_rounded,
+                          color: c.onErrorContainer,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            backgroundIssue!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: c.onErrorContainer,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                if (saved != null &&
-                    onLocalChange != null &&
-                    onLocalRoute != null &&
-                    (focus == null ||
-                        focus == GuideSection.traffic ||
-                        focus == GuideSection.stops ||
-                        focus == GuideSection.fuel))
-                  RescueTools(
-                    saved: saved!,
-                    session: session,
-                    changed: onLocalChange!,
-                    applied: onLocalRoute!,
-                  ),
-                if (session.detour case final stop?
-                    when show(GuideSection.fuel))
-                  section('Pause essence personnelle', [
-                    line(
-                      Icons.local_gas_station_rounded,
-                      stop.selection.name,
-                      'Retour automatique au ${stop.selection.returnLabel} · Le parcours du groupe reste inchangé.',
-                    ),
-                    if (onRemoveStop != null)
-                      TextButton.icon(
-                        onPressed: onRemoveStop,
-                        icon: const Icon(Icons.undo_rounded),
-                        label: const Text('Annuler la pause'),
-                      ),
-                  ]),
-                if (group || fuel)
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      if (group)
-                        FilledButton.icon(
-                          onPressed: onGroup,
-                          icon: const Icon(Icons.groups_rounded),
-                          label: const Text('Mon groupe'),
-                        ),
-                      if (fuel)
-                        FilledButton.tonalIcon(
-                          onPressed: onFuel,
-                          icon: const Icon(Icons.local_gas_station_rounded),
-                          label: const Text('Stations'),
-                        ),
-                    ],
-                  ),
-                if (!session.original.cycling &&
-                    show(GuideSection.fuel) &&
-                    saved != null)
-                  GuidePackDetails(saved: saved!, session: session),
-                if (focus == null &&
-                    !online &&
-                    !session.arrived &&
-                    saved == null)
-                  line(
-                    Icons.alt_route_rounded,
-                    'Retour au tracé · Désactivé',
-                    'Le calcul d’une liaison demande une connexion. Le guidage sur le tracé reste disponible.',
-                  ),
-                if (show(GuideSection.fuel) && scene.range != null)
+                ),
+              if (saved != null &&
+                  onLocalChange != null &&
+                  onLocalRoute != null &&
+                  (focus == null ||
+                      focus == GuideSection.traffic ||
+                      focus == GuideSection.stops ||
+                      focus == GuideSection.fuel))
+                RescueTools(
+                  saved: saved!,
+                  session: session,
+                  changed: onLocalChange!,
+                  applied: onLocalRoute!,
+                ),
+              if (session.detour case final stop? when show(GuideSection.fuel))
+                section('Pause essence personnelle', [
                   line(
                     Icons.local_gas_station_rounded,
-                    'Autonomie estimée · ${guideDistance(scene.range!)}',
-                    scene.beforeReserve! <= 0
-                        ? 'Réserve estimée atteinte. Vérifiez la jauge de votre moto.'
-                        : '${guideDistance(scene.beforeReserve!)} avant réserve selon votre dernière saisie, hors détours.',
-                    urgent: scene.beforeReserve! <= 0,
+                    stop.selection.name,
+                    'Retour automatique au ${stop.selection.returnLabel} · Le parcours du groupe reste inchangé.',
                   ),
-                if (online && show(GuideSection.weather))
-                  section('Carte et météo', [
-                    SwitchListTile(
-                      value: onlineMap,
-                      onChanged: onMap,
-                      title: const Text('Carte en relief'),
+                  if (onRemoveStop != null)
+                    TextButton.icon(
+                      onPressed: onRemoveStop,
+                      icon: const Icon(Icons.undo_rounded),
+                      label: const Text('Annuler la pause'),
+                    ),
+                ]),
+              if (group || fuel)
+                RideActions(
+                  children: [
+                    if (group)
+                      RideAction(
+                        onTap: onGroup!,
+                        icon: Icons.groups_rounded,
+                        label: 'Mon groupe',
+                      ),
+                    if (fuel)
+                      RideAction(
+                        onTap: onFuel!,
+                        icon: Icons.local_gas_station_rounded,
+                        label: 'Stations',
+                      ),
+                  ],
+                ),
+              if (!session.original.cycling &&
+                  show(GuideSection.fuel) &&
+                  saved != null)
+                GuidePackDetails(saved: saved!, session: session),
+              if (focus == null && !online && !session.arrived && saved == null)
+                line(
+                  Icons.alt_route_rounded,
+                  'Retour au tracé · Désactivé',
+                  'Le calcul d’une liaison demande une connexion. Le guidage sur le tracé reste disponible.',
+                ),
+              if (show(GuideSection.fuel) && scene.range != null)
+                line(
+                  Icons.local_gas_station_rounded,
+                  'Autonomie estimée · ${guideDistance(scene.range!)}',
+                  scene.beforeReserve! <= 0
+                      ? 'Réserve estimée atteinte. Vérifiez la jauge de votre moto.'
+                      : '${guideDistance(scene.beforeReserve!)} avant réserve selon votre dernière saisie, hors détours.',
+                  urgent: scene.beforeReserve! <= 0,
+                ),
+              if (online && show(GuideSection.weather))
+                section('Carte et météo', [
+                  _GuideOption(
+                    value: onlineMap,
+                    onChanged: onMap,
+                    title: const Text('Carte en relief'),
+                    subtitle: Text(
+                      mapUnavailable
+                          ? saved != null
+                                ? 'Fond en ligne indisponible. Le guidage utilise les données téléchargées dans la zone couverte.'
+                                : 'Fond de carte indisponible. Le guidage continue sur le tracé local. Désactivez puis réactivez la carte pour réessayer.'
+                          : 'Charge les fonds de carte de la zone traversée en ligne. Le tracé reste disponible sans réseau.',
+                      style: info,
+                    ),
+                  ),
+                  if (!session.arrived)
+                    _GuideOption(
+                      value: scene.weatherEnabled,
+                      onChanged: onWeather,
+                      title: const Text('Météo sur le trajet'),
                       subtitle: Text(
-                        mapUnavailable
-                            ? saved != null
-                                  ? 'Fond en ligne indisponible. Le guidage utilise les données téléchargées dans la zone couverte.'
-                                  : 'Fond de carte indisponible. Le guidage continue sur le tracé local. Désactivez puis réactivez la carte pour réessayer.'
-                            : 'Charge les fonds de carte de la zone traversée en ligne. Le tracé reste disponible sans réseau.',
+                        'Pour ce guidage, Open-Meteo reçoit des points du tracé arrondis à 0,01°. Aucune position du groupe ne lui est envoyée.',
                         style: info,
                       ),
                     ),
-                    if (!session.arrived)
-                      SwitchListTile(
-                        value: scene.weatherEnabled,
-                        onChanged: onWeather,
-                        title: const Text('Météo sur le trajet'),
-                        subtitle: Text(
-                          'Pour ce guidage, Open-Meteo reçoit des points du tracé arrondis à 0,01°. Aucune position du groupe ne lui est envoyée.',
-                          style: info,
-                        ),
-                      ),
-                    if (scene.weatherEnabled && !session.arrived)
-                      line(
-                        Icons.cloud_outlined,
-                        weather?.summary ??
-                            (scene.loading
-                                ? 'Prévisions en cours…'
-                                : 'Météo indisponible'),
-                        status.join(' · '),
-                      ),
-                    for (final h in scene.hazards.where((h) => h.weather))
-                      hazard(h),
-                    if (onRadar != null && !session.arrived)
-                      SwitchListTile(
-                        value: radar,
-                        onChanged: onlineMap && (!mapUnavailable || radar)
-                            ? onRadar
-                            : null,
-                        title: const Text('Radar des précipitations'),
-                        subtitle: Text(
-                          !onlineMap
-                              ? 'Activez la carte en relief pour voir le radar.'
-                              : mapUnavailable
-                              ? 'Radar indisponible sur le tracé local.'
-                              : 'Dernière observation sur la carte. RainViewer reçoit les zones affichées. Le gris indique les zones hors couverture.',
-                          style: info,
-                        ),
-                      ),
-                  ]),
-                if (focus == null && !session.arrived && onOptions != null)
-                  section('Guidage', [
-                    _GuideSettings(
-                      options: options,
-                      onOptions: onOptions!,
-                      onRepeat:
-                          here == null ||
-                              session.checkingDirection ||
-                              session.off &&
-                                  !session.deviated &&
-                                  !session.wrongWay
-                          ? null
-                          : onRepeat,
-                      backgroundSupported: backgroundSupported,
-                      hasIssue: backgroundIssue != null,
-                      info: info,
-                    ),
-                  ]),
-                if (scene.hasCrew && show(GuideSection.group))
-                  section('Mon groupe de rythme', [
-                    if (!scene.connected)
-                      line(
-                        Icons.cloud_off_outlined,
-                        'Suivi interrompu',
-                        'Les positions ne sont plus vérifiées.',
-                      ),
-                    if (scene.connected && scene.riders.isEmpty)
-                      line(
-                        Icons.location_off_outlined,
-                        'Aucune position récente',
-                        'Seuls les pilotes qui partagent leur position apparaissent.',
-                      ),
-                    for (final p in scene.riders)
-                      line(
-                        Icons.two_wheeler_rounded,
-                        p.member.name,
-                        [
-                          p.member.role,
-                          if (here != null)
-                            '${guideDistance(here.distance(p.point))} à vol d’oiseau',
-                          ?rideSignals[signals[p.member.id]?.signal],
-                        ].join(' · '),
-                        urgent: signals[p.member.id]?.needsHelp == true,
-                      ),
-                    for (final m in scene.signals.where(
-                      (m) => !crewIds.contains(m.id),
-                    ))
-                      line(
-                        Icons.chat_bubble_outline_rounded,
-                        m.name,
-                        rideSignals[m.signal] ?? '',
-                        urgent: m.needsHelp,
-                      ),
-                    for (final a in scene.alerts.where(
-                      (a) => a.id.startsWith('crew-'),
-                    ))
-                      line(a.icon, a.title, a.detail, urgent: true),
-                  ]),
-                if (online && !session.arrived && show(GuideSection.traffic))
-                  section('Trafic routier', [
-                    if (scene.loading) const LinearProgressIndicator(),
+                  if (scene.weatherEnabled && !session.arrived)
                     line(
-                      Icons.traffic_rounded,
-                      scene.trafficAvailable
-                          ? 'Bulletin routier DIR'
-                          : scene.loading
-                          ? 'Vérification en cours…'
-                          : 'Trafic indisponible',
+                      Icons.cloud_outlined,
+                      weather?.summary ??
+                          (scene.loading
+                              ? 'Prévisions en cours…'
+                              : 'Météo indisponible'),
+                      status.join(' · '),
+                    ),
+                  for (final h in scene.hazards.where((h) => h.weather))
+                    hazard(h),
+                  if (onRadar != null && !session.arrived)
+                    _GuideOption(
+                      value: radar,
+                      onChanged: onlineMap && (!mapUnavailable || radar)
+                          ? onRadar
+                          : null,
+                      title: const Text('Radar des précipitations'),
+                      subtitle: Text(
+                        !onlineMap
+                            ? 'Activez la carte en relief pour voir le radar.'
+                            : mapUnavailable
+                            ? 'Radar indisponible sur le tracé local.'
+                            : 'Dernière observation sur la carte. RainViewer reçoit les zones affichées. Le gris indique les zones hors couverture.',
+                        style: info,
+                      ),
+                    ),
+                ]),
+              if (focus == null && !session.arrived && onOptions != null)
+                section('Guidage', [
+                  _GuideSettings(
+                    options: options,
+                    onOptions: onOptions!,
+                    onRepeat:
+                        here == null ||
+                            session.checkingDirection ||
+                            session.off &&
+                                !session.deviated &&
+                                !session.wrongWay
+                        ? null
+                        : onRepeat,
+                    backgroundSupported: backgroundSupported,
+                    hasIssue: backgroundIssue != null,
+                    info: info,
+                  ),
+                ]),
+              if (scene.hasCrew && show(GuideSection.group))
+                section('Mon groupe de rythme', [
+                  if (!scene.connected)
+                    line(
+                      Icons.cloud_off_outlined,
+                      'Suivi interrompu',
+                      'Les positions ne sont plus vérifiées.',
+                    ),
+                  if (scene.connected && scene.riders.isEmpty)
+                    line(
+                      Icons.location_off_outlined,
+                      'Aucune position récente',
+                      'Seuls les pilotes qui partagent leur position apparaissent.',
+                    ),
+                  for (final p in scene.riders)
+                    line(
+                      Icons.two_wheeler_rounded,
+                      p.member.name,
                       [
-                        if (scene.trafficAvailable && scene.loadedAt != null)
-                          'Consulté à ${guideClock(scene.loadedAt!)}',
-                        'Bison Futé · Couverture partielle du réseau français. Les avis peuvent concerner une voie voisine ou le sens opposé.',
+                        p.member.role,
+                        if (here != null)
+                          '${guideDistance(here.distance(p.point))} à vol d’oiseau',
+                        ?rideSignals[signals[p.member.id]?.signal],
+                      ].join(' · '),
+                      urgent: signals[p.member.id]?.needsHelp == true,
+                    ),
+                  for (final m in scene.signals.where(
+                    (m) => !crewIds.contains(m.id),
+                  ))
+                    line(
+                      Icons.chat_bubble_outline_rounded,
+                      m.name,
+                      rideSignals[m.signal] ?? '',
+                      urgent: m.needsHelp,
+                    ),
+                  for (final a in scene.alerts.where(
+                    (a) => a.id.startsWith('crew-'),
+                  ))
+                    line(a.icon, a.title, a.detail, urgent: true),
+                ]),
+              if (online && !session.arrived && show(GuideSection.traffic))
+                section('Trafic routier', [
+                  if (scene.loading) const LinearProgressIndicator(),
+                  line(
+                    Icons.traffic_rounded,
+                    scene.trafficAvailable
+                        ? 'Bulletin routier DIR'
+                        : scene.loading
+                        ? 'Vérification en cours…'
+                        : 'Trafic indisponible',
+                    [
+                      if (scene.trafficAvailable && scene.loadedAt != null)
+                        'Consulté à ${guideClock(scene.loadedAt!)}',
+                      'Bison Futé · Couverture partielle du réseau français. Les avis peuvent concerner une voie voisine ou le sens opposé.',
+                    ].join(' · '),
+                  ),
+                  if (here == null || session.off || session.checkingDirection)
+                    line(
+                      Icons.gps_off_rounded,
+                      'Alertes du trajet en attente',
+                      'Le guidage doit retrouver votre position sur le tracé.',
+                    )
+                  else if (scene.trafficAvailable &&
+                      !scene.hazards.any((h) => !h.weather))
+                    line(
+                      Icons.info_outline_rounded,
+                      'Aucun incident signalé',
+                      'Horizon de 30 km au maximum, selon les données disponibles.',
+                    ),
+                  for (final h in scene.hazards.where((h) => !h.weather))
+                    hazard(h),
+                ]),
+              if (show(GuideSection.stops) &&
+                  !session.arrived &&
+                  onLocalRoute != null &&
+                  onLocalChange != null)
+                ReturnReview(
+                  session: session,
+                  saved: saved,
+                  online: onlineReturn,
+                  changed: onLocalChange!,
+                  applied: onLocalRoute!,
+                ),
+              if (show(GuideSection.stops))
+                section('Feuille de route', [
+                  if (scene.eta != null)
+                    line(
+                      Icons.schedule_rounded,
+                      'Arrivée estimée à ${guideClock(scene.eta!)}',
+                      'Pauses prévues incluses, hors trafic. Les portions sans horaire sont estimées à 50 km/h.',
+                    ),
+                  for (final s in session.upcomingStops)
+                    line(
+                      s.kind == 'fuel'
+                          ? Icons.local_gas_station_rounded
+                          : Icons.local_cafe_rounded,
+                      s.label,
+                      [
+                        if (!session.off &&
+                            !session.checkingDirection &&
+                            here != null)
+                          guideDistance(
+                            session.remaining - session.itinerary.length + s.at,
+                          ),
+                        if (s.pause > 0) 'Pause de ${s.pause} min',
                       ].join(' · '),
                     ),
-                    if (here == null ||
-                        session.off ||
-                        session.checkingDirection)
-                      line(
-                        Icons.gps_off_rounded,
-                        'Alertes du trajet en attente',
-                        'Le guidage doit retrouver votre position sur le tracé.',
-                      )
-                    else if (scene.trafficAvailable &&
-                        !scene.hazards.any((h) => !h.weather))
-                      line(
-                        Icons.info_outline_rounded,
-                        'Aucun incident signalé',
-                        'Horizon de 30 km au maximum, selon les données disponibles.',
-                      ),
-                    for (final h in scene.hazards.where((h) => !h.weather))
-                      hazard(h),
-                  ]),
-                if (show(GuideSection.stops) &&
-                    !session.arrived &&
-                    onLocalRoute != null &&
-                    onLocalChange != null)
-                  ReturnReview(
-                    session: session,
-                    saved: saved,
-                    online: onlineReturn,
-                    changed: onLocalChange!,
-                    applied: onLocalRoute!,
+                  line(
+                    Icons.flag_rounded,
+                    'Arrivée',
+                    session.arrived
+                        ? 'Destination atteinte'
+                        : here == null || session.checkingDirection
+                        ? 'Position en attente'
+                        : session.approachingStart
+                        ? 'En attente du départ'
+                        : session.off
+                        ? 'Hors du tracé'
+                        : guideDistance(session.remaining),
                   ),
-                if (show(GuideSection.stops))
-                  section('Feuille de route', [
-                    if (scene.eta != null)
-                      line(
-                        Icons.schedule_rounded,
-                        'Arrivée estimée à ${guideClock(scene.eta!)}',
-                        'Pauses prévues incluses, hors trafic. Les portions sans horaire sont estimées à 50 km/h.',
-                      ),
-                    for (final s in session.upcomingStops)
-                      line(
-                        s.kind == 'fuel'
-                            ? Icons.local_gas_station_rounded
-                            : Icons.local_cafe_rounded,
-                        s.label,
-                        [
-                          if (!session.off &&
-                              !session.checkingDirection &&
-                              here != null)
-                            guideDistance(
-                              session.remaining -
-                                  session.itinerary.length +
-                                  s.at,
-                            ),
-                          if (s.pause > 0) 'Pause de ${s.pause} min',
-                        ].join(' · '),
-                      ),
-                    line(
-                      Icons.flag_rounded,
-                      'Arrivée',
-                      session.arrived
-                          ? 'Destination atteinte'
-                          : here == null || session.checkingDirection
-                          ? 'Position en attente'
-                          : session.approachingStart
-                          ? 'En attente du départ'
-                          : session.off
-                          ? 'Hors du tracé'
-                          : guideDistance(session.remaining),
-                    ),
-                  ]),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: onClose,
-                  icon: const Icon(Icons.navigation_rounded),
-                  label: const Text('Retour au guidage'),
-                ),
-              ],
-            ),
+                ]),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: onClose,
+                icon: const Icon(Icons.navigation_rounded),
+                label: const Text('Retour au guidage'),
+              ),
+            ],
           ),
         ),
       ),
@@ -545,6 +524,9 @@ class _GuideSettings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ExpansionTile(
+          iconColor: c.secondary,
+          collapsedIconColor: c.onPrimaryContainer,
+          shape: const Border(),
           key: const PageStorageKey('guide-voice'),
           leading: compact
               ? null
@@ -564,7 +546,7 @@ class _GuideSettings extends StatelessWidget {
                 label: const Text('Répéter la consigne'),
               ),
             ),
-            SwitchListTile(
+            _GuideOption(
               title: const Text('Alertes uniquement'),
               subtitle: Text(
                 'Les virages restent sur la carte. La voix signale les écarts et l’arrivée.',
@@ -610,6 +592,9 @@ class _GuideSettings extends StatelessWidget {
         ),
         Divider(height: 1, color: c.outline.withValues(alpha: .2)),
         ExpansionTile(
+          iconColor: c.secondary,
+          collapsedIconColor: c.onPrimaryContainer,
+          shape: const Border(),
           key: const PageStorageKey('guide-display'),
           leading: compact
               ? null
@@ -628,7 +613,7 @@ class _GuideSettings extends StatelessWidget {
           ),
           children: [
             if (backgroundSupported) ...[
-              SwitchListTile(
+              _GuideOption(
                 title: const Text('Guidage écran éteint'),
                 subtitle: Text(
                   'Le GPS reste actif et la notification permet de retrouver la carte.',
@@ -637,7 +622,7 @@ class _GuideSettings extends StatelessWidget {
                 value: options.background,
                 onChanged: (v) => onOptions(options.copyWith(background: v)),
               ),
-              SwitchListTile(
+              _GuideOption(
                 title: const Text('Carte sur Android Auto'),
                 subtitle: Text(
                   options.background
@@ -650,7 +635,7 @@ class _GuideSettings extends StatelessWidget {
                     ? (v) => onOptions(options.copyWith(autoMap: v))
                     : null,
               ),
-              SwitchListTile(
+              _GuideOption(
                 title: const Text('Notification discrète'),
                 subtitle: Text(
                   'Masquer les noms de voie et le nombre de pilotes, même téléphone déverrouillé.',
@@ -660,7 +645,7 @@ class _GuideSettings extends StatelessWidget {
                 onChanged: (v) => onOptions(options.copyWith(discreet: v)),
               ),
             ],
-            SwitchListTile(
+            _GuideOption(
               title: const Text('Garder l’écran allumé'),
               subtitle: Text(
                 'Désactivez cette option pour laisser l’écran se mettre en veille et économiser la batterie.',
@@ -672,6 +657,64 @@ class _GuideSettings extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Keep the entire explanation available even when a large text size leaves
+/// little space alongside the switch. The whole row toggles the setting.
+class _GuideOption extends StatelessWidget {
+  const _GuideOption({
+    required this.title,
+    required this.subtitle,
+    required this.onChanged,
+    required this.value,
+  });
+  final Widget title, subtitle;
+  final ValueChanged<bool>? onChanged;
+  final bool value;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final change = onChanged;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: change == null ? null : () => change(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 5, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: DefaultTextStyle(
+                      style: theme.textTheme.titleSmall!.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: change == null
+                            ? c.onPrimaryContainer
+                            : c.onPrimary,
+                      ),
+                      child: title,
+                    ),
+                  ),
+                  Switch(value: value, onChanged: change),
+                ],
+              ),
+              DefaultTextStyle(
+                style: theme.textTheme.bodySmall!.copyWith(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: c.onPrimaryContainer,
+                ),
+                child: subtitle,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -11,6 +11,7 @@ class EventWorkspace extends StatelessWidget {
     this.actions = const [],
     this.bottomBar,
     this.onBack,
+    this.backTooltip,
   });
 
   final String title;
@@ -18,13 +19,22 @@ class EventWorkspace extends StatelessWidget {
   final List<Widget> actions;
   final Widget? bottomBar;
   final VoidCallback? onBack;
+  final String? backTooltip;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        leading: onBack == null ? null : BackButton(onPressed: onBack),
+        leading: onBack == null
+            ? null
+            : backTooltip == null
+            ? BackButton(onPressed: onBack)
+            : IconButton(
+                onPressed: onBack,
+                tooltip: backTooltip,
+                icon: const BackButtonIcon(),
+              ),
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: actions,
         surfaceTintColor: Colors.transparent,
