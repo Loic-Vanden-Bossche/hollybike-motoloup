@@ -8,6 +8,8 @@ import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_photo_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -33,42 +35,34 @@ Future<void> reviewFieldMedia(
   if (type == 'photo') {
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Photo de terrain'),
-        content: InteractiveViewer(
-          child: Image.memory(
-            bytes,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Text('Image illisible.'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Fermer'),
-          ),
-        ],
-      ),
+      builder: (_) =>
+          RidePhotoDialog(image: MemoryImage(bytes), title: 'Photo de terrain'),
     );
-  } else {
-    await fieldAudio.invokeMethod<void>('play', bytes);
-    if (!context.mounted) {
-      await stopFieldAudio();
-      return;
-    }
-    await showDialog<void>(
+    return;
+  }
+  await fieldAudio.invokeMethod<void>('play', bytes);
+  try {
+    if (!context.mounted) return;
+    await showRideSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Mémo vocal'),
-        content: const Icon(Icons.graphic_eq_rounded, size: 54),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Arrêter la lecture'),
-          ),
-        ],
+      builder: (ctx) => SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const RideSheetHeader(
+              title: 'Mémo vocal',
+              icon: Icons.graphic_eq_rounded,
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx),
+              icon: const Icon(Icons.stop_rounded),
+              label: const Text('Arrêter la lecture'),
+            ),
+          ],
+        ),
       ),
     );
+  } finally {
     await stopFieldAudio();
   }
 }

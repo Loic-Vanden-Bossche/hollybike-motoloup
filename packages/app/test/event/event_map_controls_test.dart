@@ -225,10 +225,26 @@ void main() {
       expect(selected, isNull);
       await tester.tap(sources);
       await tester.pumpAndSettle();
-      expect(find.text('Fermer'), findsOneWidget);
-      await tester.ensureVisible(find.text('Fermer'));
+      await capture(tester, key, 'sources-$width-$mode');
+      final creditsList = find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('© contributeurs OpenStreetMap'),
+        80,
+        scrollable: creditsList,
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Fermer'));
+      await tester.scrollUntilVisible(
+        find.byTooltip('Fermer'),
+        -80,
+        scrollable: creditsList,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Fermer'));
       await tester.pumpAndSettle();
       await render(true, empty: true);
       expect(photo, findsNothing);

@@ -1,7 +1,8 @@
 import 'package:hollybike/image/type/geolocated_event_image.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:hollybike/shared/widgets/dialog/external_page.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 
 import 'event_map_photo_carousel.dart';
 
@@ -359,45 +360,39 @@ class _EventMapControlsState extends State<EventMapControls> {
   }
 
   void _sources(BuildContext context) {
-    showDialog<void>(
+    showRideSheet<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        insetPadding: const EdgeInsets.all(RideSpacing.inset),
-        title: const Text('Sources de la carte'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Carte MapLibre GL JS'),
-            for (final (label, url) in const [
-              ('OpenFreeMap', 'https://openfreemap.org/'),
-              ('© OpenMapTiles', 'https://openmaptiles.org/'),
-              (
-                '© contributeurs OpenStreetMap',
-                'https://www.openstreetmap.org/copyright',
-              ),
-            ])
-              TextButton.icon(
-                onPressed: () => launchUrl(
-                  Uri.parse(url),
-                  mode: LaunchMode.externalApplication,
-                ),
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: Text(label),
-              ),
-            const Text(
+      builder: (sheet) => ListView(
+        shrinkWrap: true,
+        children: [
+          const RideSheetHeader(
+            title: 'Sources de la carte',
+            subtitle: 'Carte MapLibre GL JS',
+            icon: Icons.map_outlined,
+          ),
+          for (final (label, url) in const [
+            ('OpenFreeMap', 'https://openfreemap.org/'),
+            ('© OpenMapTiles', 'https://openmaptiles.org/'),
+            (
+              '© contributeurs OpenStreetMap',
+              'https://www.openstreetmap.org/copyright',
+            ),
+          ])
+            RideSheetOption(
+              title: label,
+              trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              onTap: () => openExternalPage(sheet, Uri.parse(url)),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(6),
+            child: Text(
               'Relief Mapzen via AWS. Données européennes Copernicus, financées par l’Union européenne (EU-DEM). Données GMTED2010 et SRTM fournies par l’U.S. Geological Survey.',
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Fermer'),
+              style: Theme.of(sheet).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(sheet).colorScheme.onPrimaryContainer,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

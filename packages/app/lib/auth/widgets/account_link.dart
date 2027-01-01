@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:hollybike/shared/widgets/dialog/external_page.dart';
 
 /// Hosted clubs use the public website. Self-hosted servers serve the web
 /// interface and the API from the same origin.
@@ -17,24 +17,8 @@ Uri? accountPage(String host, {required bool delete}) {
   return site.resolve(delete ? '/account/delete' : '/privacy-policy');
 }
 
-Future<void> openAccountPage(BuildContext context, Uri url) async {
-  try {
-    if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      return;
-    }
-  } catch (_) {
-    // Keep the address accessible if no browser is available.
-  }
-  if (context.mounted) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Ouvrez ce lien dans votre navigateur'),
-        content: SelectableText(url.toString()),
-      ),
-    );
-  }
-}
+Future<void> openAccountPage(BuildContext context, Uri url) =>
+    openExternalPage(context, url);
 
 class AccountLink extends StatelessWidget {
   final String host;
