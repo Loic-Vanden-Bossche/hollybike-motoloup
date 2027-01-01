@@ -30,12 +30,15 @@ class SoloRouteSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onChanged != null;
+    final gap = MediaQuery.textScalerOf(context).scale(13) > 18 ? 6.0 : 0.0;
     return Column(
+      spacing: gap,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Profil de route', style: Theme.of(context).textTheme.titleSmall),
         Wrap(
           spacing: 8,
+          runSpacing: gap,
           children: [
             for (final winding in [false, true])
               ChoiceChip(
@@ -51,6 +54,7 @@ class SoloRouteSettings extends StatelessWidget {
         ),
         Wrap(
           spacing: 8,
+          runSpacing: gap,
           children: [
             FilterChip(
               label: const Text('Sans péage'),

@@ -279,37 +279,50 @@ class _SoloPageState extends State<SoloPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           children: [
-            ChoiceChip(
-              label: const Text('Moto'),
-              selected: cycle == null,
-              onSelected: _busy
-                  ? null
-                  : (selected) {
-                      if (selected) _profile(motor: true);
-                    },
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Moto'),
+                  selected: cycle == null,
+                  onSelected: _busy
+                      ? null
+                      : (selected) {
+                          if (selected) _profile(motor: true);
+                        },
+                ),
+                ChoiceChip(
+                  label: const Text('Vélo'),
+                  selected: cycle != null,
+                  onSelected: _busy ? null : (_) => _profile(),
+                ),
+              ],
             ),
-            ChoiceChip(
-              label: const Text('Vélo'),
-              selected: cycle != null,
-              onSelected: _busy ? null : (_) => _profile(),
+            TextButton.icon(
+              icon: const Icon(Icons.file_open_outlined),
+              label: const Text('Importer un GPX'),
+              onPressed: _busy ? null : _import,
             ),
           ],
         ),
-        if (cycle != null) ...[
-          Text(cycle.summary),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.directions_bike_outlined),
-            label: const Text('Choisir mon vélo'),
-            onPressed: _busy ? null : () => _profile(),
+        if (cycle != null)
+          AbsorbPointer(
+            absorbing: _busy,
+            child: RideActions(
+              children: [
+                RideAction(
+                  icon: Icons.directions_bike_outlined,
+                  label: 'Choisir mon vélo',
+                  detail: Text(cycle.summary),
+                  onTap: () => _profile(),
+                ),
+              ],
+            ),
           ),
-        ],
-        TextButton.icon(
-          icon: const Icon(Icons.file_open_outlined),
-          label: const Text('Importer un GPX'),
-          onPressed: _busy ? null : _import,
-        ),
         if (saved != null)
           Row(
             children: [
@@ -364,7 +377,6 @@ class _SoloPageState extends State<SoloPage> {
             climb: plan == null ? 0 : (cycleGain(plan) ?? 0).toDouble(),
             onEdit: _busy ? null : () => _profile(),
           ),
-        const SizedBox(height: 6),
       ],
     );
   }
@@ -417,6 +429,7 @@ class _SoloPageState extends State<SoloPage> {
     setState(() {
       _busy = false;
       _mode = mode;
+      _progress = null;
       _error = null;
       _plan = null;
       _alternatives = const [];
@@ -602,6 +615,25 @@ class _SoloPageState extends State<SoloPage> {
       final plan = _plan;
       final destination = _destination;
       final free = _mode == SoloMode.free;
+      final size = MediaQuery.sizeOf(context);
+      final gutter = size.width > 672 ? (size.width - 640) / 2 : 16.0;
+      // Leave space for the actual controls on short screens and at large
+      // font sizes. A calculated route is always shown, in any orientation.
+      final showLandscape =
+          _cycle == null &&
+          plan == null &&
+          size.height >= 660 &&
+          size.height >= size.width &&
+          MediaQuery.textScalerOf(context).scale(14) <= 18;
+      // When the privacy notice fills the viewport, put the choices first.
+      // Keep the full notice before the action that starts recording.
+      final modesFirst =
+          size.height < 500 ||
+          size.width < MediaQuery.textScalerOf(context).scale(240);
+      final modes = AbsorbPointer(
+        absorbing: _launching,
+        child: _Modes(value: _mode, cycling: _cycle != null, select: _reset),
+      );
       final compact =
           _cycle == null &&
           plan != null &&
@@ -671,7 +703,7 @@ class _SoloPageState extends State<SoloPage> {
                     maxHeight: MediaQuery.sizeOf(context).height * .45,
                   ),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 12),
                     child: actions,
                   ),
                 ),
@@ -692,10 +724,13 @@ class _SoloPageState extends State<SoloPage> {
                   controller: _scroll,
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                  padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 24),
                   children: [
-                    if (library.session != null) _practice(context),
-                    if (_cycle == null && plan == null)
+                    if (library.session != null) ...[
+                      _practice(context),
+                      const SizedBox(height: 12),
+                    ],
+                    if (showLandscape)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(22),
                         child: HomeLandscape(
@@ -721,7 +756,7 @@ class _SoloPageState extends State<SoloPage> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         spacing: 8,
                         children: [
-                          Text('Via ${plan.via}'),
+                          if (plan.via case final via?) Text('Via $via'),
                           TextButton.icon(
                             onPressed: _busy
                                 ? null
@@ -732,23 +767,41 @@ class _SoloPageState extends State<SoloPage> {
                         ],
                       ),
                     ] else ...[
-                      const SizedBox(height: 20),
+                      if (showLandscape || _cycle == null && plan != null)
+                        const SizedBox(height: 16),
+                      if (modesFirst) ...[modes, const SizedBox(height: 16)],
+                      Semantics(
+                        header: true,
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            Icon(
+                              Icons.lock_outline_rounded,
+                              color: c.secondary,
+                              size: 20,
+                            ),
+                            Expanded(
+                              child: Text(
+                                'Balade personnelle',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Text(
-                        'Balade personnelle',
-                        style: theme.textTheme.titleLarge,
+                        'Tracé sauvegardé sur votre compte privé à l’arrivée. Le club ne voit pas votre position. Les photos restent sur ce téléphone.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: c.onPrimaryContainer,
+                        ),
                       ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'Votre tracé est sauvegardé sur votre compte privé à l’arrivée. Le club ne voit pas votre position. Les photos restent sur ce téléphone.',
-                      ),
-                      const SizedBox(height: 18),
-                      AbsorbPointer(
-                        absorbing: _launching,
-                        child: _Modes(value: _mode, select: _reset),
-                      ),
+                      if (!modesFirst) ...[const SizedBox(height: 16), modes],
                     ],
                     const SizedBox(height: 18),
                     ContentReveal(
+                      // Rotation can remove the landscape above the address.
+                      key: const ValueKey('personal-route-options'),
                       revision: (_mode, plan),
                       resize: true,
                       child: Column(
@@ -829,6 +882,8 @@ class _SoloPageState extends State<SoloPage> {
                           if (_mode == SoloMode.loop && _cycle != null) ...[
                             Text('Environ $_cycleKm km'),
                             Slider(
+                              semanticFormatterCallback: (v) =>
+                                  '${v.round()} km',
                               value: _cycleKm.toDouble(),
                               min: 5,
                               max: 120,
@@ -842,17 +897,6 @@ class _SoloPageState extends State<SoloPage> {
                                       _previewing = false;
                                     }),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _execute(_calculate),
-                              icon: const Icon(Icons.alt_route_rounded),
-                              label: Text(
-                                plan == null
-                                    ? 'Calculer à vélo'
-                                    : 'Autre boucle',
-                              ),
-                            ),
                           ],
                           if (_mode == SoloMode.loop &&
                               !compact &&
@@ -863,6 +907,8 @@ class _SoloPageState extends State<SoloPage> {
                                 style: theme.textTheme.titleMedium,
                               ),
                               Slider(
+                                semanticFormatterCallback: (v) =>
+                                    '${v.round()} km',
                                 activeColor: c.secondary,
                                 inactiveColor: c.outlineVariant,
                                 value: _km.toDouble(),
@@ -885,18 +931,29 @@ class _SoloPageState extends State<SoloPage> {
                                 selected: plan,
                                 onSelect: _busy ? null : _restoreLoop,
                               ),
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _execute(_calculate),
-                              icon: const Icon(Icons.alt_route_rounded),
-                              label: Text(
-                                plan == null
-                                    ? 'Proposer une boucle'
-                                    : 'Autre boucle',
+                          ],
+                          if (_mode == SoloMode.loop && !compact) ...[
+                            if (plan == null)
+                              FilledButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _execute(_calculate),
+                                icon: const Icon(Icons.alt_route_rounded),
+                                label: Text(
+                                  _cycle == null
+                                      ? 'Proposer une boucle'
+                                      : 'Calculer à vélo',
+                                ),
+                              )
+                            else
+                              OutlinedButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _execute(_calculate),
+                                icon: const Icon(Icons.alt_route_rounded),
+                                label: const Text('Autre boucle'),
                               ),
-                            ),
-                            if (plan != null) ...[
+                            if (plan != null && _cycle == null) ...[
                               TextButton(
                                 onPressed: _busy ? null : () => _reset(_mode),
                                 child: const Text('Changer la distance'),
@@ -938,17 +995,15 @@ class _SoloPageState extends State<SoloPage> {
                             ),
                           if (free || plan != null) ...[
                             const SizedBox(height: 12),
-                            AbsorbPointer(
-                              absorbing: _busy,
-                              child: const DepartureAudioCheck(),
-                            ),
-                            const SizedBox(height: 12),
-                            if (!pinActions) actions,
-                            const SizedBox(height: 16),
+                            if (!pinActions) ...[
+                              actions,
+                              const SizedBox(height: 16),
+                            ],
                             AbsorbPointer(
                               absorbing: _busy,
                               child: RideActions(
                                 children: [
+                                  const DepartureAudioCheck(),
                                   if (plan != null &&
                                       plan.seconds > 0 &&
                                       library.session != null)
@@ -1009,7 +1064,12 @@ class _SoloPageState extends State<SoloPage> {
 class _Modes extends StatelessWidget {
   final SoloMode value;
   final ValueChanged<SoloMode> select;
-  const _Modes({required this.value, required this.select});
+  final bool cycling;
+  const _Modes({
+    required this.value,
+    required this.cycling,
+    required this.select,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1018,7 +1078,7 @@ class _Modes extends StatelessWidget {
       builder: (context, constraints) {
         final stacked =
             constraints.maxWidth <
-            MediaQuery.textScalerOf(context).scale(13) * 23;
+            MediaQuery.textScalerOf(context).scale(13) * 21;
         Widget option(SoloMode mode, IconData icon, String label) {
           final selected = value == mode;
           final highlighted = c.isClub && selected;
@@ -1113,7 +1173,11 @@ class _Modes extends StatelessWidget {
         }
 
         final options = [
-          option(SoloMode.free, Icons.two_wheeler_rounded, 'Libre'),
+          option(
+            SoloMode.free,
+            cycling ? Icons.directions_bike_rounded : Icons.two_wheeler_rounded,
+            'Libre',
+          ),
           option(SoloMode.destination, Icons.near_me_rounded, 'Destination'),
           option(SoloMode.loop, Icons.loop_rounded, 'Boucle'),
         ];

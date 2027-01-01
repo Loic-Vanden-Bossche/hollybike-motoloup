@@ -37,6 +37,8 @@ class SoloPlaceSearch extends StatefulWidget {
 
 class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
   final _query = TextEditingController();
+  final _field = GlobalKey();
+  final _firstMatch = GlobalKey();
   final _client = http.Client();
   final _places = <(String, Point)>[];
   bool _busy = false;
@@ -54,6 +56,7 @@ class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
     final search = _query.text.trim();
     if (search.length < 3) {
       setState(() => _error = 'Saisissez au moins trois caractères.');
+      _showFeedback();
       return;
     }
     FocusScope.of(context).unfocus();
@@ -92,19 +95,49 @@ class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
         _error = 'Aucun lieu trouvé en France. Précisez la ville.';
       }
     } catch (_) {
+      _places.clear();
       _error = 'Recherche indisponible pour le moment.';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        _showFeedback();
+      }
     }
+  }
+
+  void _showFeedback() {
+    // The address field may already be at the bottom of the viewport.
+    // Reveal only the first result and keep the query within reach.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !widget.enabled ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
+      final target = (_places.isEmpty ? _field : _firstMatch).currentContext;
+      if (target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled && !_busy;
+    final shortHint =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(16) * 20;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
+          key: _field,
           controller: _query,
           enabled: enabled,
           textInputAction: TextInputAction.search,
@@ -114,9 +147,11 @@ class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
             _error = null;
           }),
           decoration: InputDecoration(
-            labelText: 'Ville, adresse ou lieu en France',
+            labelText: 'Lieu en France',
+            hintText: shortHint ? 'Adresse' : 'Ville, adresse ou lieu',
+            floatingLabelBehavior: FloatingLabelBehavior.always,
             errorText: _error,
-            errorMaxLines: 3,
+            errorMaxLines: 6,
             suffixIcon: IconButton(
               tooltip: 'Rechercher',
               icon: const Icon(Icons.search),
@@ -128,9 +163,13 @@ class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
           ready: _places.isNotEmpty,
           child: Column(
             children: [
-              if (_busy) const LinearProgressIndicator(),
-              for (final place in _places)
+              if (_busy)
+                const LinearProgressIndicator(
+                  semanticsLabel: 'Recherche en cours',
+                ),
+              for (final (index, place) in _places.indexed)
                 ListTile(
+                  key: index == 0 ? _firstMatch : null,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                   leading: Icon(
                     Icons.place_outlined,
