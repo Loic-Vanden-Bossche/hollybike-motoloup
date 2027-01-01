@@ -29,17 +29,19 @@ class ProfileScreen extends StatelessWidget {
 
   Widget _buildProfilePage(BuildContext context, ProfileBloc bloc) {
     final id = urlId == null ? null : int.tryParse(urlId!);
-    if (id == null) return _buildError();
+    if (id == null) return _buildError(context);
 
     final currentProfile = bloc.currentProfile;
     if (currentProfile == null || currentProfile is ProfileLoadingEvent) {
-      return _buildLoading();
+      return _buildLoading(context);
     }
-    if (currentProfile is ProfileLoadErrorEvent) return _buildError();
+    if (currentProfile is ProfileLoadErrorEvent) return _buildError(context);
 
     final user = bloc.getUserById(id);
-    if (user == null || user is UserLoadingEvent) return _buildLoading(id: id);
-    if (user is UserLoadErrorEvent) return _buildError();
+    if (user == null || user is UserLoadingEvent) {
+      return _buildLoading(context, id: id);
+    }
+    if (user is UserLoadErrorEvent) return _buildError(context);
 
     if (currentProfile is ProfileLoadSuccessEvent &&
         user is UserLoadSuccessEvent) {
@@ -60,19 +62,21 @@ class ProfileScreen extends StatelessWidget {
     return const SizedBox();
   }
 
-  Widget _buildLoading({int? id}) {
+  Widget _buildLoading(BuildContext context, {int? id}) {
     return ProfilePage(
       id: id,
       profileLoading: true,
+      onBack: () => AutoRouter.of(context).maybePop(),
       profile: null,
       association: null,
     );
   }
 
-  Widget _buildError() {
-    return const ProfilePage(
+  Widget _buildError(BuildContext context) {
+    return ProfilePage(
       id: null,
       profileLoading: false,
+      onBack: () => AutoRouter.of(context).maybePop(),
       profile: null,
       association: null,
     );

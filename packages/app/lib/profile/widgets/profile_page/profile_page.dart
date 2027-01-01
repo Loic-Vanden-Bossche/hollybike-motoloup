@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -64,29 +65,51 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
     if (widget.profileLoading) {
-      return PlaceholderProfilePage(loadingProfileId: widget.id);
+      return PlaceholderProfilePage(
+        loadingProfileId: widget.id,
+        onBack: widget.onBack,
+        onSettings: widget.onSettings,
+      );
     }
 
     if (widget.profile == null) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Impossible de charger le profil.',
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center,
+      return SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  EmptyStatePlaceholder(
+                    title: 'Impossible de charger le profil.',
+                    icon: Icons.person_off_outlined,
+                    actionLabel: 'Réessayer',
+                    actionIcon: Icons.refresh_rounded,
+                    onAction: () =>
+                        context.read<ProfileBloc>().add(RetryProfileLoads()),
+                  ),
+                  if (widget.onSettings != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onSettings,
+                      icon: const Icon(Icons.settings_rounded),
+                      label: const Text(
+                        'Réglages et comptes',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (widget.onBack != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: const Text('Retour'),
+                    ),
+                ],
               ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    context.read<ProfileBloc>().add(RetryProfileLoads()),
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Réessayer'),
-              ),
-            ],
+            ),
           ),
         ),
       );

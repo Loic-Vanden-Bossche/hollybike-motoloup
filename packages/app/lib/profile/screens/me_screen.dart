@@ -24,29 +24,17 @@ class MeScreen extends StatelessWidget {
         builder: (context, bloc, state) {
           final currentProfile = bloc.currentProfile;
 
-          if (currentProfile == null || currentProfile is ProfileLoadingEvent) {
-            return const ProfilePage(
-              profileLoading: true,
-              profile: null,
-              association: null,
-            );
-          }
-
-          if (currentProfile is ProfileLoadSuccessEvent) {
-            return ProfilePage(
-              profileLoading: false,
-              email: currentProfile.profile.email,
-              profile: currentProfile.profile.toMinimalUser(),
-              association: currentProfile.profile.association,
-              isMe: true,
-              onSettings: () => ProfileModal.show(context),
-            );
-          }
-
-          return const ProfilePage(
-            profileLoading: false,
-            profile: null,
-            association: null,
+          final user = currentProfile is ProfileLoadSuccessEvent
+              ? currentProfile.profile
+              : null;
+          return ProfilePage(
+            profileLoading:
+                currentProfile == null || currentProfile is ProfileLoadingEvent,
+            email: user?.email,
+            profile: user?.toMinimalUser(),
+            association: user?.association,
+            isMe: true,
+            onSettings: () => ProfileModal.show(context),
           );
         },
       ),

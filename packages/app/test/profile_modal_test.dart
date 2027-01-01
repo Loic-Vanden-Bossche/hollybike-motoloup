@@ -9,6 +9,12 @@ import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/event/services/event/event_api.dart';
+import 'package:hollybike/event/services/event/event_repository.dart';
+import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/profile/widgets/profile_page/profile_page.dart';
+import 'package:hollybike/shared/types/paginated_list.dart';
+import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/notification/background/notification_nav_intent.dart';
 import 'package:hollybike/notification/bloc/notification_bloc.dart';
@@ -58,6 +64,24 @@ Profile _profile(AuthSession session) {
   });
 }
 
+class _Events extends Fake implements EventApi {
+  @override
+  Future<PaginatedList<MinimalEvent>> getEvents(
+    String? requestType,
+    int page,
+    int eventsPerPage, {
+    int? userId,
+    int? sectionId,
+    String? query,
+  }) async => PaginatedList(
+    page: page,
+    totalPages: 1,
+    perPage: eventsPerPage,
+    totalItems: 0,
+    items: [],
+  );
+}
+
 class _Alerts extends Fake implements NotificationBloc {
   @override
   Stream<NotificationState> get stream => const Stream.empty();
@@ -91,11 +115,19 @@ class _Profiles extends Fake implements ProfileRepository {
 }
 
 class _ProfileBloc extends Fake implements ProfileBloc {
+  _ProfileBloc({required bool failed})
+    : currentProfile = failed
+          ? ProfileLoadErrorEvent(
+              session: _current,
+              error: StateError('Hors ligne'),
+            )
+          : ProfileLoadSuccessEvent(
+              session: _current,
+              profile: _profile(_current),
+            );
+
   @override
-  final ProfileLoadSuccessEvent currentProfile = ProfileLoadSuccessEvent(
-    session: _current,
-    profile: _profile(_current),
-  );
+  final ProfileLoadEvent currentProfile;
   @override
   ProfileState get state => ProfileState(
     profilesLoad: [currentProfile],
@@ -169,6 +201,8 @@ void main() {
   Future<GlobalKey> open(
     WidgetTester t, {
     bool multiple = false,
+    bool showProfile = false,
+    bool failed = false,
     bool large = false,
     bool offline = false,
     DioClient? client,
@@ -183,8 +217,8 @@ void main() {
     addTearDown(auth.changes.close);
     profiles = _Profiles()..offline = offline;
     router = _Router();
-    final active = _ProfileBloc();
-    final user = active.currentProfile.profile;
+    final active = _ProfileBloc(failed: failed);
+    final user = _profile(_current);
     final key = GlobalKey();
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = large ? const Size(320, 640) : const Size(390, 844);
@@ -202,6 +236,10 @@ void main() {
         child: MultiBlocProvider(
           providers: [
             BlocProvider<AuthBloc>.value(value: auth),
+            if (showProfile)
+              RepositoryProvider<EventRepository>(
+                create: (_) => EventRepository(eventApi: _Events()),
+              ),
             if (ride != null)
               ListenableProvider<OfflineLibrary?>.value(value: ride),
             BlocProvider<ThemeBloc>.value(value: theme),
@@ -232,24 +270,41 @@ void main() {
                   child: child!,
                 ),
               ),
-              home: Scaffold(
-                body: Builder(
-                  builder: (context) => SingleChildScrollView(
-                    child: ProfileBanner(
-                      profile: user.toMinimalUser(),
-                      association: user.association,
-                      email: user.email,
-                      canEdit: true,
-                      onSettings: () => ProfileModal.show(context),
+              home: showProfile
+                  ? Hud(
+                      body: Builder(
+                        builder: (context) => ProfilePage(
+                          profileLoading: false,
+                          profile: failed ? null : user.toMinimalUser(),
+                          association: failed ? null : user.association,
+                          email: failed ? null : user.email,
+                          isMe: true,
+                          onSettings: () => ProfileModal.show(context),
+                        ),
+                      ),
+                    )
+                  : Scaffold(
+                      body: Builder(
+                        builder: (context) => SingleChildScrollView(
+                          child: ProfileBanner(
+                            profile: user.toMinimalUser(),
+                            association: user.association,
+                            email: user.email,
+                            canEdit: true,
+                            onSettings: () => ProfileModal.show(context),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ),
       ),
     );
+    if (showProfile) {
+      await t.pumpAndSettle();
+      return key;
+    }
     await t.tap(find.byIcon(Icons.settings_rounded));
     await t.pumpAndSettle();
     expect(find.text('Réglages et comptes'), findsOneWidget);
@@ -263,6 +318,116 @@ void main() {
     await t.tap(item);
     await t.pumpAndSettle();
   }
+
+  testWidgets('Le profil donne accès au bouton de modification et au carnet', (
+    t,
+  ) async {
+    final client = DioClient();
+    addTearDown(client.dio.close);
+    final key = await open(
+      t,
+      showProfile: true,
+      client: client,
+      multiple: true,
+    );
+    await capture(t, key, 'club-02-i00');
+    await t.tap(find.byTooltip('Paramètres'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'club-02-i05');
+    await tap(t, find.byTooltip('Fermer'));
+    expect(find.text('Mon espace moto').hitTestable(), findsOneWidget);
+    final edit = find.text('Modifier le profil');
+    expect(
+      t
+          .getRect(
+            find.ancestor(of: edit, matching: find.byType(InkWell)).first,
+          )
+          .height,
+      greaterThanOrEqualTo(48),
+    );
+    await tap(t, edit);
+    expect(router.routes.single, isA<EditProfileRoute>());
+  });
+
+  testWidgets('Le profil reste lisible sur 320 px avec le texte agrandi', (
+    t,
+  ) async {
+    final key = await open(t, showProfile: true, large: true);
+    expect(t.takeException(), isNull);
+    expect(find.byTooltip('Paramètres').hitTestable(), findsOneWidget);
+    await capture(t, key, 'profil-etroit');
+    await tap(t, find.text('Modifier le profil'));
+    expect(router.routes.single, isA<EditProfileRoute>());
+  });
+
+  testWidgets('Changer de compte reste possible après un échec du profil', (
+    t,
+  ) async {
+    final key = await open(
+      t,
+      showProfile: true,
+      failed: true,
+      multiple: true,
+      offline: true,
+    );
+    expect(find.text('Réessayer').hitTestable(), findsOneWidget);
+    await capture(t, key, 'profil-indisponible');
+    await t.tap(find.text('Réglages et comptes'));
+    await t.pumpAndSettle();
+    expect(find.text('Modifier le profil'), findsNothing);
+    expect(find.text(_current.email), findsOneWidget);
+    await tap(t, find.text(_other.email));
+    expect(
+      (auth.events.single as AuthChangeCurrentSession).newCurrentSession.key,
+      _other.key,
+    );
+  });
+
+  testWidgets('Un seul compte conserve toutes les préférences', (t) async {
+    final client = DioClient();
+    addTearDown(client.dio.close);
+    final key = await open(t, showProfile: true, client: client);
+    await t.tap(find.byTooltip('Paramètres'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'club-02-i01');
+    expect(find.text('Mon adhésion').hitTestable(), findsOneWidget);
+    expect(find.text('Changer de compte'), findsNothing);
+  });
+
+  testWidgets('Le profil reste accessible en paysage pendant le chargement', (
+    t,
+  ) async {
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(540, 244);
+    addTearDown(t.view.reset);
+    for (final loading in [true, false]) {
+      var taps = 0;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: Hud(
+            body: ProfilePage(
+              profileLoading: loading,
+              profile: null,
+              association: null,
+              isMe: true,
+              onSettings: () => taps++,
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      expect(t.takeException(), isNull);
+      final settings = loading
+          ? find.byTooltip('Paramètres')
+          : find.text('Réglages et comptes');
+      await t.ensureVisible(settings);
+      await t.pump();
+      await t.tap(settings);
+      expect(taps, 1);
+    }
+  });
 
   testWidgets('Un seul compte, thème et carburant de la session en cours', (
     t,

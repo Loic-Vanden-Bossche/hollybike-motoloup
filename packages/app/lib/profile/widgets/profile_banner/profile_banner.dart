@@ -2,12 +2,11 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:ui';
-
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/association/club_studio.dart';
 
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/theme/widgets/brand.dart';
 import 'package:hollybike/shared/widgets/report_action.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
@@ -40,309 +39,229 @@ class ProfileBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final topPadding = MediaQuery.of(context).padding.top;
-
-    return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        bottomLeft: Radius.circular(28),
-        bottomRight: Radius.circular(28),
-      ),
-      child: Stack(
-        children: [
-          // Base gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.70),
-                    scheme.primary.withValues(alpha: 0.52),
-                  ],
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return ProfileBannerSurface(
+      cover: association?.cover,
+      onBack: onBack,
+      onSettings: onSettings,
+      share: canShareLink(context)
+          ? () => shareLink(
+              context,
+              Uri.https(HollyLink.site, '/users/${profile.id}'),
+            )
+          : null,
+      actions: onSettings == null && !canEdit
+          ? GlassPopupMenuButton<ReportAction>(
+              tooltip: 'Actions du profil',
+              padding: EdgeInsets.zero,
+              icon: const GlassPopupMenuTriggerIcon(
+                icon: Icons.more_vert_rounded,
+                iconSize: 20,
+                padding: EdgeInsets.all(13),
+              ),
+              itemBuilder: (context) => [
+                ReportAction.profile.menuItem(context, ReportAction.profile),
+              ],
+              onSelected: (action) => action.show(
+                context,
+                profile.id,
+                targetLabel: profile.username,
+              ),
+            )
+          : null,
+      avatar: ProfilePicture(user: profile, size: 80),
+      children: [
+        Hero(
+          tag: 'user-${profile.id}-username',
+          child: Material(
+            color: Colors.transparent,
+            child: Semantics(
+              header: true,
+              child: Text(
+                profile.username,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: scheme.onPrimary,
+                  fontWeight: FontWeight.w800,
                 ),
+                textAlign: TextAlign.center,
               ),
             ),
           ),
+        ),
+        if (email case final address? when address.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            address,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onPrimaryContainer,
+              fontSize: 13,
+            ),
+          ),
+        ],
+        if (association case final club?) ...[
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () => ClubStudio.open(context),
+            style: TextButton.styleFrom(
+              backgroundColor: scheme.primaryContainer,
+              foregroundColor: scheme.onPrimary,
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                ClubLogo(club, size: 28),
+                Flexible(
+                  child: Text(
+                    '${club.name} · ${profile.role ?? 'Membre'}',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: scheme.secondary,
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (canEdit) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => context.router.push(const EditProfileRoute()),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              backgroundColor: scheme.secondaryContainer,
+              foregroundColor: scheme.onSecondaryContainer,
+              side: BorderSide(color: scheme.secondary.withValues(alpha: .42)),
+            ),
+            icon: const Icon(Icons.edit_rounded, size: 18),
+            label: const Text(
+              'Modifier le profil',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
 
-          if (association?.cover case final url?)
+/// Keep navigation and identity in the same place while the profile loads.
+class ProfileBannerSurface extends StatelessWidget {
+  const ProfileBannerSurface({
+    super.key,
+    required this.avatar,
+    required this.children,
+    this.cover,
+    this.onBack,
+    this.onSettings,
+    this.share,
+    this.actions,
+  });
+  final Widget avatar;
+  final List<Widget> children;
+  final String? cover;
+  final VoidCallback? onBack, onSettings, share;
+  final Widget? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final navigation = Row(
+      children: [
+        if (onBack case final back?)
+          _NavButton(
+            icon: Icons.arrow_back_rounded,
+            onTap: back,
+            scheme: scheme,
+          ),
+        const Spacer(),
+        if (share case final send?) ...[
+          _NavButton(icon: Icons.share_outlined, onTap: send, scheme: scheme),
+          const SizedBox(width: 8),
+        ],
+        if (onSettings case final settings?)
+          _NavButton(
+            icon: Icons.settings_rounded,
+            onTap: settings,
+            scheme: scheme,
+          )
+        else
+          ?actions,
+      ],
+    );
+    final portrait = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: scheme.secondary.withValues(alpha: .62),
+          width: 2,
+        ),
+        color: scheme.primaryContainer,
+      ),
+      child: avatar,
+    );
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      child: Stack(
+        children: [
+          const Positioned.fill(child: RideBackdrop()),
+          if (cover case final url?)
             Positioned.fill(
               child: Opacity(
-                opacity: .23,
+                opacity: .12,
                 child: Image.network(
                   url,
-                  frameBuilder: fadeImageFrame,
                   fit: BoxFit.cover,
+                  frameBuilder: fadeImageFrame,
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
             ),
-
-          // Teal blob — top-left
-          Positioned(
-            top: -50,
-            left: -35,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
-                child: Container(
-                  width: 190,
-                  height: 190,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.secondary.withValues(alpha: 0.22),
+          SafeArea(
+            bottom: false,
+            minimum: const EdgeInsets.symmetric(horizontal: RideSpacing.inset),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: RideSpacing.inset,
                   ),
-                ),
-              ),
-            ),
-          ),
-
-          // Tertiary blob — bottom-right
-          Positioned(
-            bottom: -35,
-            right: -25,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: Container(
-                  width: 165,
-                  height: 165,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.tertiary.withValues(alpha: 0.16),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Content layer
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                RideSpacing.inset,
-                topPadding + RideSpacing.gap,
-                RideSpacing.inset,
-                RideSpacing.section,
-              ),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: scheme.onPrimary.withValues(alpha: 0.10),
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // ── Nav row ───────────────────────────────────────────────
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      onBack != null
-                          ? _NavButton(
-                              icon: Icons.arrow_back_rounded,
-                              onTap: onBack!,
-                              scheme: scheme,
-                            )
-                          : const SizedBox(width: 36),
-                      const Spacer(),
-                      if (canShareLink(context)) ...[
-                        _NavButton(
-                          icon: Icons.share_outlined,
-                          onTap: () => shareLink(
-                            context,
-                            Uri.https(HollyLink.site, '/users/${profile.id}'),
-                          ),
-                          scheme: scheme,
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      if (onSettings != null)
-                        _NavButton(
-                          icon: Icons.settings_rounded,
-                          onTap: onSettings!,
-                          scheme: scheme,
-                        )
-                      else if (!canEdit)
-                        GlassPopupMenuButton<ReportAction>(
-                          tooltip: 'Actions du profil',
-                          padding: EdgeInsets.zero,
-                          icon: const GlassPopupMenuTriggerIcon(
-                            icon: Icons.more_vert_rounded,
-                            iconSize: 20,
-                            padding: EdgeInsets.all(13),
-                          ),
-                          itemBuilder: (context) => [
-                            ReportAction.profile.menuItem(
-                              context,
-                              ReportAction.profile,
-                            ),
-                          ],
-                          onSelected: (action) => action.show(
-                            context,
-                            profile.id,
-                            targetLabel: profile.username,
-                          ),
-                        ),
+                      LayoutBuilder(
+                        builder: (_, box) {
+                          // Two 48 dp actions and an 8 dp gap can flank the
+                          // centered avatar only when both sides have room.
+                          final minWidth = share == null ? 202 : 314;
+                          if (box.maxWidth < minWidth) {
+                            return Column(children: [navigation, portrait]);
+                          }
+                          return Stack(
+                            alignment: Alignment.center,
+                            children: [navigation, portrait],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: RideSpacing.gap),
+                      ...children,
                     ],
                   ),
-                  const SizedBox(height: 18),
-
-                  // ── Avatar with teal glow ring ────────────────────────────
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: scheme.secondary.withValues(alpha: 0.55),
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: scheme.secondary.withValues(alpha: 0.22),
-                          blurRadius: 22,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: ProfilePicture(user: profile, size: 80),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // ── Username ──────────────────────────────────────────────
-                  Hero(
-                    tag: "user-${profile.id}-username",
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Text(
-                        profile.username,
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontSize: 20,
-                          fontVariations: const [FontVariation.weight(750)],
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-
-                  // ── Association + role chip ───────────────────────────────
-                  if (association != null) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => ClubStudio.open(context),
-                      style: TextButton.styleFrom(
-                        backgroundColor: scheme.primaryContainer.withValues(
-                          alpha: .85,
-                        ),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ClubLogo(association!, size: 26),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              '${association!.name}  ·  ${profile.role ?? "Membre"}',
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: scheme.onPrimary,
-                                fontSize: 13,
-                                fontVariations: const [
-                                  FontVariation.weight(600),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right_rounded, size: 18),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  // ── Email (isMe only) ─────────────────────────────────────
-                  if (email != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.email_outlined,
-                          size: 12,
-                          color: scheme.onPrimary.withValues(alpha: 0.38),
-                        ),
-                        const SizedBox(width: 5),
-                        Flexible(
-                          child: Text(
-                            email!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: scheme.onPrimary.withValues(alpha: 0.72),
-                              fontSize: 12,
-                              fontVariations: const [FontVariation.weight(500)],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-
-                  // ── Edit button (isMe) ────────────────────────────────────
-                  if (canEdit) ...[
-                    const SizedBox(height: 16),
-                    GestureDetector(
-                      onTap: () =>
-                          context.router.push(const EditProfileRoute()),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.secondary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(50),
-                          border: Border.all(
-                            color: scheme.secondary.withValues(alpha: 0.40),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.edit_rounded,
-                              size: 13,
-                              color: scheme.secondary,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Modifier le profil',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: scheme.secondary,
-                                  fontSize: 12,
-                                  fontVariations: const [
-                                    FontVariation.weight(650),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),

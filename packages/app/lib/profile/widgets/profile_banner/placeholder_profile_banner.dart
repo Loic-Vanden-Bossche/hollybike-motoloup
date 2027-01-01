@@ -2,125 +2,51 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:hollybike/theme/spacing.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/shared/widgets/loading_placeholders/gradient_loading_placeholder.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/loading_profile_picture.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'profile_banner.dart';
 
 class PlaceholderProfileBanner extends StatelessWidget {
   final int? loadingProfileId;
+  final VoidCallback? onBack, onSettings;
 
-  const PlaceholderProfileBanner({super.key, this.loadingProfileId});
+  const PlaceholderProfileBanner({
+    super.key,
+    this.loadingProfileId,
+    this.onBack,
+    this.onSettings,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final topPadding = MediaQuery.of(context).padding.top;
-
-    return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        bottomLeft: Radius.circular(28),
-        bottomRight: Radius.circular(28),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.70),
-                    scheme.primary.withValues(alpha: 0.52),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(
-              RideSpacing.inset,
-              topPadding + RideSpacing.gap,
-              RideSpacing.inset,
-              RideSpacing.section,
-            ),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: scheme.onPrimary.withValues(alpha: 0.10),
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Nav row placeholders
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _shimmerCircle(scheme, 36),
-                    _shimmerCircle(scheme, 36),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
-                // Avatar placeholder
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: scheme.secondary.withValues(alpha: 0.30),
-                      width: 2,
-                    ),
-                  ),
-                  child: LoadingProfilePicture(
-                    size: 80,
-                    loadingProfileId: loadingProfileId,
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Username placeholder
-                _shimmerPill(scheme, width: 130, height: 20, radius: 10),
-                const SizedBox(height: 8),
-
-                // Role chip placeholder
-                _shimmerPill(scheme, width: 170, height: 26, radius: 50),
-              ],
-            ),
-          ),
-        ],
+    Widget block(double width, double height) => ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: const GradientLoadingPlaceholder(),
       ),
     );
-  }
-
-  Widget _shimmerCircle(ColorScheme scheme, double size) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: scheme.primaryContainer.withValues(alpha: 0.35),
+    final name = block(136, 26);
+    return ProfileBannerSurface(
+      onBack: onBack,
+      onSettings: onSettings,
+      avatar: LoadingProfilePicture(
+        size: 80,
+        loadingProfileId: loadingProfileId,
       ),
-    );
-  }
-
-  Widget _shimmerPill(
-    ColorScheme scheme, {
-    required double width,
-    required double height,
-    required double radius,
-  }) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(radius),
-      ),
+      children: [
+        if (loadingProfileId == null)
+          name
+        else
+          Hero(tag: 'user-$loadingProfileId-username', child: name),
+        if (onSettings != null) ...[const SizedBox(height: 6), block(200, 14)],
+        const SizedBox(height: 10),
+        block(188, 48),
+        if (onSettings != null) ...[const SizedBox(height: 10), block(170, 48)],
+      ],
     );
   }
 }

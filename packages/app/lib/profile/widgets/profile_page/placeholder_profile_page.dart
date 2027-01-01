@@ -2,33 +2,75 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/profile/widgets/profile_banner/placeholder_profile_banner.dart';
-import 'package:hollybike/profile/widgets/profile_description/placeholder_profile_description.dart';
-import 'package:hollybike/shared/widgets/loading_placeholders/tabs_loading_placeholder.dart';
+import 'package:hollybike/shared/widgets/loading_placeholders/gradient_loading_placeholder.dart';
+import 'package:material_ui/material_ui.dart';
 
-class PlaceholderProfilePage extends StatefulWidget {
+class PlaceholderProfilePage extends StatelessWidget {
   final int? loadingProfileId;
+  final VoidCallback? onBack, onSettings;
 
-  const PlaceholderProfilePage({super.key, this.loadingProfileId});
+  const PlaceholderProfilePage({
+    super.key,
+    this.loadingProfileId,
+    this.onBack,
+    this.onSettings,
+  });
 
-  @override
-  State<PlaceholderProfilePage> createState() => _PlaceholderProfilePageState();
-}
-
-class _PlaceholderProfilePageState extends State<PlaceholderProfilePage>
-    with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        PlaceholderProfileBanner(loadingProfileId: widget.loadingProfileId),
-        PlaceholderProfileDescription(
-          loadingProfileId: widget.loadingProfileId,
+    final corners = BorderRadius.circular(20);
+    return Semantics(
+      label: 'Chargement du profil',
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            PlaceholderProfileBanner(
+              loadingProfileId: loadingProfileId,
+              onBack: onBack,
+              onSettings: onSettings,
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                spacing: 14,
+                children: [
+                  if (onSettings != null)
+                    ClipRRect(
+                      borderRadius: corners,
+                      child: const SizedBox(
+                        height: 120,
+                        child: GradientLoadingPlaceholder(),
+                      ),
+                    ),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      for (var tab = 0; tab < 3; tab++)
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: corners,
+                            child: const SizedBox(
+                              height: 46,
+                              child: GradientLoadingPlaceholder(),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  ClipRRect(
+                    borderRadius: corners,
+                    child: const SizedBox(
+                      height: 160,
+                      child: GradientLoadingPlaceholder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        const SizedBox.square(dimension: 16),
-        const TabsLoadingPlaceholder(length: 2),
-      ],
+      ),
     );
   }
 }

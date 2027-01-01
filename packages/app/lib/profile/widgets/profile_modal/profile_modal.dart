@@ -16,6 +16,7 @@ import 'package:hollybike/theme/widgets/theme_button.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -29,13 +30,8 @@ class ProfileModal extends StatefulWidget {
 
   static Future<void> show(BuildContext context) async {
     final session = context.read<AuthBloc>().state.authSession?.key;
-    final destination = await showModalBottomSheet<_Destination>(
+    final destination = await showRideSheet<_Destination>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      backgroundColor: Colors.transparent,
-      barrierColor: const Color(0x99061118),
       builder: (_) => const ProfileModal(),
     );
     if (!context.mounted ||
@@ -295,86 +291,76 @@ class _ProfileModalState extends State<ProfileModal> {
   }
 }
 
-class _SettingsSheet extends StatelessWidget {
+class _SettingsSheet extends StatefulWidget {
   const _SettingsSheet({required this.child, this.error});
   final Widget child;
   final String? error;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.primaryContainer,
-    borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-    clipBehavior: Clip.antiAlias,
-    child: SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const _Header(),
-          if (error case final message?)
-            Semantics(
-              liveRegion: true,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-              child: child,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
+  State<_SettingsSheet> createState() => _SettingsSheetState();
 }
 
-class _Header extends StatelessWidget {
-  const _Header();
+class _SettingsSheetState extends State<_SettingsSheet> {
+  final _message = GlobalKey();
+
+  @override
+  void didUpdateWidget(_SettingsSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.error != null && widget.error != oldWidget.error) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _message.currentContext;
+        if (target != null) Scrollable.ensureVisible(target);
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
-      child: Column(
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: scheme.outlineVariant,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    'Réglages et comptes',
-                    style: theme.textTheme.titleMedium?.copyWith(fontSize: 20),
-                  ),
+    final scheme = Theme.of(context).colorScheme;
+    const header = RideSheetHeader(
+      title: 'Réglages et comptes',
+      icon: Icons.settings_rounded,
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final pin =
+            bounds.maxHeight >=
+            128 + MediaQuery.textScalerOf(context).scale(80);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (pin) header,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!pin) header,
+                    if (widget.error case final message?)
+                      Semantics(
+                        key: _message,
+                        liveRegion: true,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            color: scheme.errorContainer,
+                          ),
+                          child: Text(
+                            message,
+                            style: TextStyle(color: scheme.onErrorContainer),
+                          ),
+                        ),
+                      ),
+                    widget.child,
+                  ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Fermer',
-                onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.close_rounded),
-              ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -396,48 +382,55 @@ class _PreferenceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: scheme.primary,
-            child: Icon(icon, size: 22, color: scheme.secondary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: theme.textTheme.titleSmall),
-                Text(
-                  description,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (value != null)
-            ContentReveal(
-              revision: value,
-              child: Text(
-                value!,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: scheme.secondary,
-                ),
+    final selection = value;
+    final selected = selection == null
+        ? null
+        : ContentReveal(
+            revision: selection,
+            child: Text(
+              selection,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: scheme.secondary,
               ),
             ),
-          Icon(
-            value == null
-                ? Icons.chevron_right_rounded
-                : Icons.expand_more_rounded,
-            color: scheme.onPrimaryContainer,
+          );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final stack =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(260);
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            spacing: 10,
+            children: [
+              RideIconTile(icon),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(label, style: theme.textTheme.titleSmall),
+                    Text(
+                      description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    if (stack) ?selected,
+                  ],
+                ),
+              ),
+              if (!stack) ?selected,
+              Icon(
+                selection == null
+                    ? Icons.chevron_right_rounded
+                    : Icons.expand_more_rounded,
+                color: scheme.onPrimaryContainer,
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
