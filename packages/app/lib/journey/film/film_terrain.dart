@@ -51,7 +51,11 @@ class FilmTerrain {
   }
 
   /// Perspective-correct camera on an elevation mesh, painted back to front.
-  void draw(Canvas canvas, Offset Function(Offset, double) project) {
+  void draw(
+    Canvas canvas,
+    Offset Function(Offset, double) project, {
+    ColorFilter? filter,
+  }) {
     final vertices = Float32List(heights.length * 2);
     for (var i = 0; i < heights.length; i++) {
       final xy = Offset(
@@ -68,7 +72,7 @@ class FilmTerrain {
       colors: colors,
       indices: indices,
     );
-    canvas.drawVertices(mesh, BlendMode.dst, Paint());
+    canvas.drawVertices(mesh, BlendMode.dst, Paint()..colorFilter = filter);
     mesh.dispose();
   }
 }

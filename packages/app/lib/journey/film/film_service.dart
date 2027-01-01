@@ -224,7 +224,8 @@ class FilmService {
           );
     // The cover fills the intro. A bubble is at most 352 pixels wide in
     // the MP4, so the ten album photos need only a small decode buffer.
-    final identity = club;
+    // Choosing colors alone keeps the HollyBike signature and file name.
+    final identity = club?.hasIdentity == true ? club : null;
     final logo = identity?.logo(true, compact: true);
     final cover = data['cover'] as String? ?? identity?.eventCover;
     final images = await _load<ui.Image, (String, int?)>([
@@ -256,27 +257,18 @@ class FilmService {
       final relief = await terrain;
       final streets = await map;
       await checkAccount();
-      FilmBrand? brand;
-      if (identity != null) {
-        // Titles sit on the dark overlays. The map uses a light background.
-        final night = identity.night.isEmpty
-            ? null
-            : HollyTheme.forClub(ui.Brightness.dark, identity).colorScheme;
-        final day = identity.day.isEmpty
-            ? null
-            : HollyTheme.forClub(ui.Brightness.light, identity).colorScheme;
-        brand = (
-          name: identity.name,
-          tagline: identity.tagline,
-          logo: logo == null ? null : images.last,
-          accent: night?.secondary,
-          action: night?.copper,
-          route: day?.secondary,
-          marker: day?.copper,
-        );
-      }
+      // Titles sit on dark overlays. The map uses a light background.
+      final night = HollyTheme.forClub(ui.Brightness.dark, club).colorScheme;
+      final day = HollyTheme.forClub(ui.Brightness.light, club).colorScheme;
       return RideFilm(
-        brand: brand,
+        brand: identity == null
+            ? null
+            : (
+                name: identity.name,
+                tagline: identity.tagline,
+                logo: logo == null ? null : images.last,
+              ),
+        palette: day.isClub && night.isClub ? (day: day, night: night) : null,
         revision: data['revision'],
         title: data['title'],
         date: DateFormat(

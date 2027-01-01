@@ -1,4 +1,5 @@
 import type { Point } from "./mapBridge";
+import type { MapColors } from "../theme/palette";
 import {
 	at, clamp, ease, end, framing, lineFrom, photoStop, timeline,
 } from "./filmFlight";
@@ -70,14 +71,16 @@ async function load<T>(urls: (string | null)[], signal: AbortSignal, read: (blob
 	return result;
 }
 
-const ink = "#06121b",
-	mint = "#63ffdc",
-	copper = "#ff9a5c",
-	white = "#f3faf9",
-	fog = "#b3cbd2";
 type XY = readonly [number, number];
 
-export async function makeFilm(reel: Reel, signal: AbortSignal) {
+export async function makeFilm(reel: Reel, signal: AbortSignal, artwork?: MapColors) {
+	// Freeze the inks for the whole reel. Do not filter the members' photos.
+	const paper = artwork?.base ?? "#06121b";
+	const title = artwork?.ink ?? "#f3faf9";
+	const accent = artwork?.accent ?? "#63ffdc";
+	const action = artwork?.action ?? "#ff9a5c";
+	const fog = artwork?.muted ?? "#b3cbd2";
+	const untraveled = artwork?.muted ?? "#bbe0dc";
 	const bitmaps: ImageBitmap[] = [];
 	signal.addEventListener("abort", () => bitmaps.forEach(b => b.close()), { once: true });
 	const decode = (width: number) => async (blob: Blob) => {
@@ -203,7 +206,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 			value: string,
 			y: number,
 			size: number,
-			color = white,
+			color = title,
 			x = 26,
 			w = 308,
 			center = false,
@@ -239,12 +242,12 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 				sh = h / scale;
 			ctx.drawImage(image, (image.width - sw) / 2, (image.height - sh) / 2, sw, sh, x, y, w, h);
 		}
-		function face(i: number, x: number, y: number, r: number, rim = mint) {
+		function face(i: number, x: number, y: number, r: number, rim = accent) {
 			const image = avatars[i];
 			ctx.save();
-			dot([x, y], r + 2, ink);
+			dot([x, y], r + 2, paper);
 			dot([x, y], r + 1, rim);
-			dot([x, y], r, "#10353d");
+			dot([x, y], r, artwork?.surface ?? "#10353d");
 			ctx.clip();
 			if (image) {
 				photo(image, 0, x - r, y - r, 2 * r, 2 * r);
@@ -268,7 +271,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 				const k = ease((t - 0.12 * i) / 0.6);
 				face(i, 40 + i * 22, y + 9 * (1 - k), 10 + 3 * k);
 			}
-			text(group, y - 7, 13, white, 42 + 22 * count, 290 - count * 22);
+			text(group, y - 7, 13, title, 42 + 22 * count, 290 - count * 22);
 		}
 		function fly() {
 			const angle = -0.39 + 0.86 * p + 0.23 * Math.sin(7 * p) + 0.06 * Math.sin(t * 0.45);
@@ -290,9 +293,10 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 				pitch: 0.76 - 0.18 * follow,
 				horizon: 333 - 108 * intro,
 			};
-			if (!relief?.draw(ctx, cam)) {
-				wash("#16454d", ink, 0, 640);
-				ctx.strokeStyle = "#53d7c123";
+			const terrainDrawn = relief?.draw(ctx, cam);
+			if (!terrainDrawn) {
+				wash(artwork?.surface ?? "#16454d", paper, 0, 640);
+				ctx.strokeStyle = artwork ? `${accent}23` : "#53d7c123";
 				ctx.lineWidth = 0.65;
 				for (let i = 0; i < 38; i++) {
 					const v = 55 + i * 13 + 16 * Math.sin(i / 6 + t / 4);
@@ -302,7 +306,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 					ctx.stroke();
 				}
 			}
-			wash("#081b25", "#06121b00", 0, 205);
+			wash(artwork && !terrainDrawn ? paper : "#081b25", `${paper}00`, 0, 205);
 			const pin = (point: Point) => {
 				const [u, v] = local(point);
 				return project(cam, u, v, relief?.height(u, v) ?? 0);
@@ -310,25 +314,25 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 			let distance = total * p;
 			for (const line of routes) {
 				const points = line.map(pin);
-				stroke(points, "#041923bb", 6);
-				stroke(points, "#bbe0dc", 2.6);
+				stroke(points, artwork ? `${paper}bb` : "#041923bb", 6);
+				stroke(points, untraveled, 2.6);
 				if (distance >= 0) {
 					const tip = pin(at(line, Math.min(distance, end(line)))!);
 					const traveled = points.filter((_, i) => line[i][2] <= distance);
 					traveled.push(tip);
-					stroke(traveled, "#56ffce45", 9);
-					stroke(traveled, mint, 3.8);
+					stroke(traveled, artwork ? `${accent}45` : "#56ffce45", 9);
+					stroke(traveled, accent, 3.8);
 					if (distance <= end(line)) {
-						dot(tip, 14, "#56ffce43");
-						dot(tip, 7, ink);
-						dot(tip, 5, mint);
+						dot(tip, 14, artwork ? `${accent}43` : "#56ffce43");
+						dot(tip, 7, paper);
+						dot(tip, 5, accent);
 					}
 				}
 				distance -= end(line);
 			}
 			if (total) {
 				const line = routes[routes.length - 1];
-				dot(pin(line[line.length - 1]), 4, copper);
+				dot(pin(line[line.length - 1]), 4, action);
 			}
 			const active = new Map<number, XY>();
 			for (const {
@@ -338,12 +342,12 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 					let trail: XY[] = [];
 					for (const [i, v] of line.entries()) {
 						if (i && v[2] - line[i - 1][2] > 180000) {
-							stroke(trail, "#bbe0dc85", 2);
+							stroke(trail, `${untraveled}85`, 2);
 							trail = [];
 						}
 						trail.push(pin(v));
 					}
-					stroke(trail, "#bbe0dc85", 2);
+					stroke(trail, `${untraveled}85`, 2);
 				}
 				const pos = at(line, first + (last - first) * p, true);
 				if (!pos) {
@@ -356,7 +360,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 				if (owner != null && reel.credits[owner]) {
 					active.set(owner, q);
 				} else {
-					dot(q, 3, white);
+					dot(q, 3, title);
 				}
 			}
 			if (active.size && follow > 0) {
@@ -367,7 +371,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 						continue;
 					}
 					if (pins.some(a => Math.hypot(a[0] - q[0], a[1] - q[1]) < 31)) {
-						dot(q, 2.2, white);
+						dot(q, 2.2, title);
 					} else {
 						face(i, ...q, 11);
 						pins.push(q);
@@ -375,21 +379,21 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 				}
 				const q = active.get(chosen)!;
 				const left = Math.max(60, Math.min(300, q[0]));
-				stroke([q, [left, q[1] - 41]], copper, 1.5);
-				dot(q, 3, copper);
-				face(chosen, left, q[1] - 41, 17, copper);
+				stroke([q, [left, q[1] - 41]], action, 1.5);
+				dot(q, 3, action);
+				face(chosen, left, q[1] - 41, 17, action);
 				ctx.beginPath();
 				ctx.roundRect(left - 55, q[1] - 84, 110, 21, 11);
-				ctx.fillStyle = "#06121bdf";
+				ctx.fillStyle = `${paper}df`;
 				ctx.fill();
 				ctx.save();
 				ctx.translate(left - 180, 0);
-				text(reel.credits[chosen], q[1] - 79, 10.5, white, 0, 100, true);
+				text(reel.credits[chosen], q[1] - 79, 10.5, title, 0, 100, true);
 				ctx.restore();
 			}
 		}
 
-		fill(ink);
+		fill(paper);
 		const opening = hasPath ? 1 - ease((t - 2.45) / 1.95) : 1;
 		if (mix < 1) {
 			if (hasPath && (!hero || opening < 1)) {
@@ -398,18 +402,18 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 			if (hero) {
 				fade(opening, () => photo(hero, hasPath ? t / 4 : t / seconds));
 			}
-			wash("#06121be8", "#06121b00", 0, 194);
-			wash("#06121b00", ink, 368, 640);
+			wash(`${paper}e8`, `${paper}00`, 0, 194);
+			wash(`${paper}00`, paper, 368, 640);
 		}
 		fade(intro, () => {
-			wash("#06121b00", "#06121bf0", 202, 544);
+			wash(`${paper}00`, `${paper}f0`, 202, 544);
 			ctx.translate(0, 20 * (1 - ease(t / 1.2)) - 16 * (1 - intro));
 			stroke(
 				[[27, 351], [27 + 42 * ease(t / 0.85), 351]],
-				copper,
+				action,
 				3,
 			);
-			text(date.toUpperCase(), 370, 12, mint);
+			text(date.toUpperCase(), 370, 12, accent);
 			const size = reel.title.length > 85 ? 20 : reel.title.length > 42 ? 24 : 34;
 			ctx.font = `850 ${size}px 'Inter Variable', Inter,sans-serif`;
 			const lines: string[] = [];
@@ -432,7 +436,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 						line + (i === max - 1 && lines.length > max ? "…" : ""),
 						397 + i * size * 1.13,
 						size,
-						white,
+						title,
 						26,
 						308,
 						false,
@@ -448,29 +452,29 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 					const i = Math.max(0, Math.min(pages-1, Math.floor(pos)));
 					fade(ease((pos-i)*5)*ease((i+1-pos)*5), () => {
 						face(i, 180, 445, 40);
-						text(reel.credits[i], 507, 24, white, 0, 308, true);
+						text(reel.credits[i], 507, 24, title, 0, 308, true);
 					});
 				} else if (total) {
 					const { stage } = cursor(p);
-					text(`ÉTAPE  ${stage + 1}  /  ${routes.length}`, 91, 11, mint);
+					text(`ÉTAPE  ${stage + 1}  /  ${routes.length}`, 91, 11, accent);
 					text(stages[stage], 111, 21);
 					text(km, 514, 32);
 					stroke(
 						[[27, 574], [333, 574]],
-						"#425560",
+						artwork?.surface ?? "#425560",
 						2.6,
 					);
 					stroke(
 						[[27, 574], [27 + p * 306, 574]],
-						mint,
+						accent,
 						2.6,
 					);
 					for (const shot of photos) {
 						if (shot.stop != null) {
-							dot([27 + 306 * shot.stop, 574], 2.4, white);
+							dot([27 + 306 * shot.stop, 574], 2.4, title);
 						}
 					}
-					dot([27 + p * 306, 574], 4, copper);
+					dot([27 + p * 306, 574], 4, action);
 				} else {
 					cast(550);
 				}
@@ -482,18 +486,18 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 				const aspect = image.width / image.height;
 				if (aspect > 0.82) {
 					photo(image, phase + 1.4);
-					fill("#06121bc8");
+					fill(`${paper}c8`);
 					photo(image, phase, 0, 322 - 10 * phase - 180 / aspect, 360, 360 / aspect);
 				} else {
 					photo(image, phase);
 				}
-				wash("#06121be8", "#06121b00", 0, 140);
-				wash("#06121b00", ink, 410, 615);
+				wash(`${paper}e8`, `${paper}00`, 0, 140);
+				wash(`${paper}00`, paper, 410, 615);
 				ctx.translate(0, 13 * (1 - ease(phase * 4)));
-				text(`SOUVENIR   ${String(index + 1).padStart(2, "0")}  /  ${photos.length}`, 495, 11, mint);
+				text(`SOUVENIR   ${String(index + 1).padStart(2, "0")}  /  ${photos.length}`, 495, 11, accent);
 				if (owner != null && reel.credits[owner]) {
-					face(owner, 44, 539, 17, copper);
-					text(reel.credits[owner], 527, 19, white, 74, 260);
+					face(owner, 44, 539, 17, action);
+					text(reel.credits[owner], 527, 19, title, 74, 260);
 				} else {
 					text(date, 527, 19);
 				}
@@ -503,7 +507,7 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 			});
 		});
 		fade(finish, () => {
-			fill("#06121bc2");
+			fill(`${paper}c2`);
 			fade(1 - credits, () => {
 				text("La sortie en chiffres", 119, 25);
 				const stats: [number, string, string][] = [
@@ -540,13 +544,13 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 					unit,
 				], i) => {
 					const number = value * ease((t - recap - i * 0.22) / 1.45);
-					text(number.toFixed(unit ? 1 : 0).replace(".", ",") + unit, 181 + 95 * i, 39, i ? white : mint);
+					text(number.toFixed(unit ? 1 : 0).replace(".", ",") + unit, 181 + 95 * i, 39, i ? title : accent);
 					text(label, 230 + 95 * i, 15, fog);
 				});
 			});
 			fade(credits, () => {
-				text("Ensemble sur la route", 108, 25, white, 0, 308, true);
-				text(group.toUpperCase(), 150, 11, mint, 0, 308, true);
+				text("Ensemble sur la route", 108, 25, title, 0, 308, true);
+				text(group.toUpperCase(), 150, 11, accent, 0, 308, true);
 				const q = clamp((t - recap - 5) / roll);
 				const cols = reel.credits.length > 6 ? 2 : 1,
 					rows = Math.ceil(reel.credits.length / cols);
@@ -555,14 +559,14 @@ export async function makeFilm(reel: Reel, signal: AbortSignal) {
 					const y = top + Math.floor(i / cols) * 44,
 						x = cols === 1 ? 68 : 24 + i % 2 * 162;
 					fade(ease((y - 186) / 24) * ease((504 - y) / 24), () => {
-						face(i, x + 14, y, 14, i % 2 ? copper : mint);
-						text(name, y - 8, cols === 1 ? 16 : 13, white, x + 38, cols === 1 ? 196 : 114);
+						face(i, x + 14, y, 14, i % 2 ? action : accent);
+						text(name, y - 8, cols === 1 ? 16 : 13, title, x + 38, cols === 1 ? 196 : 114);
 					});
 				});
-				text("À LA PROCHAINE", 549, 11, copper, 0, 308, true);
+				text("À LA PROCHAINE", 549, 11, action, 0, 308, true);
 			});
 		});
-		text("H O L L Y B I K E", 42, 12, white, 26, 200, false, 850);
+		text("H O L L Y B I K E", 42, 12, title, 26, 200, false, 850);
 		if (relief && mix < 1 && (!hero || opening < 1)) {
 			text("Relief © Mapzen", 607, 9, fog, 0, 308, true, 500);
 		}

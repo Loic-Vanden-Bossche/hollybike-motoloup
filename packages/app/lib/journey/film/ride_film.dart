@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:material_ui/material_ui.dart' show ColorScheme;
+
 import 'film_map.dart';
 import 'film_path.dart';
 import 'film_terrain.dart';
@@ -8,15 +10,8 @@ import 'film_terrain.dart';
 typedef FilmMoment = ({double progress, int? shot, double phase});
 
 /// One snapshot for playback and every frame of the exported movie.
-typedef FilmBrand = ({
-  String name,
-  String? tagline,
-  Image? logo,
-  Color? accent,
-  Color? action,
-  Color? route,
-  Color? marker,
-});
+typedef FilmBrand = ({String name, String? tagline, Image? logo});
+typedef FilmPalette = ({ColorScheme day, ColorScheme night});
 
 class FilmShot {
   const FilmShot({required this.image, this.owner, this.pin});
@@ -45,6 +40,7 @@ class RideFilm {
   final List<FilmShot> shots;
   final bool incomplete;
   final FilmBrand? brand;
+  final FilmPalette? palette;
 
   RideFilm({
     required this.revision,
@@ -62,6 +58,7 @@ class RideFilm {
     required this.shots,
     this.incomplete = false,
     this.brand,
+    this.palette,
   });
 
   static const opening = 5;

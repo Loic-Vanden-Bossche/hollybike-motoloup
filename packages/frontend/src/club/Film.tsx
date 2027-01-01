@@ -2,6 +2,7 @@ import {
 	useEffect, useLayoutEffect, useRef, useState,
 } from "preact/hooks";
 import { Link } from "react-router-dom";
+import { useTheme } from "../theme/context";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
 import {
@@ -58,6 +59,8 @@ function Player({
 	path: string;
 	retry: () => void
 }) {
+	// The poster always sits on a dark background, including in day mode.
+	const artwork = useTheme().palette.maps?.dark;
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const [error, fail] = useState("");
 	const [movie, load] = useState<Awaited<ReturnType<typeof makeFilm>>>();
@@ -93,7 +96,7 @@ function Player({
 				if (!await valid(signal)) {
 					return;
 				}
-				const video = await makeFilm(reel, signal);
+				const video = await makeFilm(reel, signal, artwork);
 				if (!signal.aborted && await valid(signal)) {
 					load(video);
 					if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {

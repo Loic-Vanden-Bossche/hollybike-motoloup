@@ -41,8 +41,9 @@ Offset Function(Offset) drawFilmStreets(
   FilmDistrict district,
   Offset center,
   double meters,
-  double angle,
-) {
+  double angle, {
+  ColorFilter? filter,
+}) {
   final cached = _districts[district];
   final scene = cached != null && cached.meters == meters
       ? cached
@@ -54,13 +55,16 @@ Offset Function(Offset) drawFilmStreets(
 
   c.save();
   c.clipRect(_page);
-  c.drawRect(_page, Paint()..color = const Color(0xfff5f1e7));
+  // Keep the reusable geometry independent of club colors, and avoid a
+  // full-frame offscreen layer for each street view in the movie.
+  final fill = Paint()..colorFilter = filter;
+  c.drawRect(_page, fill..color = const Color(0xfff5f1e7));
   c.save();
   c.translate(_focus.dx, _focus.dy);
   c.transform(_ground);
   c.rotate(angle);
   c.translate(-origin.dx, -origin.dy);
-  scene.ground(c);
+  scene.ground(c, filter);
   c.restore();
 
   // Test bounding circles against the inclined frustum before projecting
@@ -81,8 +85,8 @@ Offset Function(Offset) drawFilmStreets(
     final order = a.depth.compareTo(b.depth);
     return order != 0 ? order : a.block.index.compareTo(b.block.index);
   });
-  final fill = Paint();
   final rim = Paint()
+    ..colorFilter = filter
     ..style = PaintingStyle.stroke
     ..strokeJoin = StrokeJoin.round
     ..strokeWidth = .55
@@ -95,6 +99,7 @@ Offset Function(Offset) drawFilmStreets(
   c.drawRect(
     _page,
     Paint()
+      ..colorFilter = filter
       ..shader = Gradient.linear(
         Offset.zero,
         const Offset(0, 355),
@@ -162,8 +167,9 @@ class _Streets {
     }
   }
 
-  void ground(Canvas c) {
+  void ground(Canvas c, ColorFilter? filter) {
     final stroke = Paint()
+      ..colorFilter = filter
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
@@ -177,7 +183,12 @@ class _Streets {
     road(minor, 4.7, 0xffffffff);
     road(major, 9.5, 0xffc39965);
     road(major, 8, 0xffffe5ae);
-    c.drawPath(shadow, Paint()..color = const Color(0x42355961));
+    c.drawPath(
+      shadow,
+      Paint()
+        ..colorFilter = filter
+        ..color = const Color(0x42355961),
+    );
   }
 }
 

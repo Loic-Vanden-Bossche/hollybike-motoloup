@@ -4,14 +4,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
+import '../../theme/holly_theme.dart';
 import '../../theme/widgets/holly_mark.dart';
 import 'film_path.dart';
 import 'film_streets.dart';
 import 'ride_film.dart';
 
-const _ink = Color(0xff06121b);
-const _white = Color(0xfff3faf9);
-const _fog = Color(0xffb3cbd2);
 const _page = Rect.fromLTWH(0, 0, 360, 640);
 
 double _ease(double t) {
@@ -59,8 +57,14 @@ class _Frame {
   late final FilmMoment moment = film.moment(t);
   late final double p = moment.progress;
   late final FilmPath path = film.path;
-  Color get _mint => film.brand?.accent ?? const Color(0xff63ffdc);
-  Color get _copper => film.brand?.action ?? const Color(0xffff9a5c);
+  late final _day = film.palette?.day;
+  late final _night = film.palette?.night;
+  late final _mapFilter = _day?.illustrationFilter;
+  Color get _ink => _night?.surface ?? const Color(0xff06121b);
+  Color get _white => _night?.onPrimary ?? const Color(0xfff3faf9);
+  Color get _fog => _night?.onPrimaryContainer ?? const Color(0xffb3cbd2);
+  Color get _mint => _night?.secondary ?? const Color(0xff63ffdc);
+  Color get _copper => _night?.copper ?? const Color(0xffff9a5c);
 
   void text(
     String s,
@@ -68,7 +72,7 @@ class _Frame {
     double size, {
     double x = 26,
     double width = 308,
-    Color color = _white,
+    Color? color,
     double weight = 700,
     double spacing = 0,
     int lines = 1,
@@ -83,7 +87,7 @@ class _Frame {
           letterSpacing: spacing,
           height: 1.13,
           fontVariations: [ui.FontVariation('wght', weight)],
-          color: color,
+          color: color ?? _white,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -151,10 +155,18 @@ class _Frame {
     }
     c.save();
     c.translate(23, 31);
+    final filter = _night?.illustrationFilter;
+    if (filter != null) {
+      c.saveLayer(
+        const Rect.fromLTWH(0, 0, 36, 36),
+        Paint()..colorFilter = filter,
+      );
+    }
     HollyMarkPainter(
       progress: _ease(t / .95),
       background: false,
     ).paint(c, const Size.square(36));
+    if (filter != null) c.restore();
     c.restore();
     text('HOLLYBIKE', 42, 12, x: 65, width: 190, spacing: 2.1, weight: 850);
   }
@@ -173,7 +185,11 @@ class _Frame {
       photo(image, box, 0);
       c.restore();
     } else {
-      c.drawCircle(center, radius, Paint()..color = const Color(0xff10353d));
+      c.drawCircle(
+        center,
+        radius,
+        Paint()..color = _night?.primaryContainer ?? const Color(0xff10353d),
+      );
       text(
         film.credits[i].trim().characters.take(1).toString().toUpperCase(),
         center.dy - radius * .55,
@@ -225,18 +241,13 @@ class _Frame {
     }
     wash(
       [
-        const Color(0xf306121b),
-        const Color(0xb606121b),
-        const Color(0x0806121b),
-        const Color(0x0406121b),
-        const Color(0xa806121b),
-        const Color(0xf906121b),
+        for (final a in [0xf3, 0xb6, 0x08, 0x04, 0xa8, 0xf9]) _ink.withAlpha(a),
       ],
       [0, .19, .34, .64, .83, 1],
     );
     if (intro > 0) {
       fade(intro, () {
-        wash([const Color(0x0006121b), const Color(0xf006121b)], [.32, .85]);
+        wash([_ink.withAlpha(0), _ink.withAlpha(0xf0)], [.32, .85]);
         c.save();
         c.translate(0, 20 * (1 - _ease(t / 1.2)) - 16 * (1 - intro));
         c.drawLine(
@@ -335,7 +346,12 @@ class _Frame {
       );
     }
     c.translate(0, 8 * (1 - mix));
-    c.drawShadow(shape, const Color(0xf000080d), 8, false);
+    c.drawShadow(
+      shape,
+      _night?.surface.withAlpha(0xf0) ?? const Color(0xf000080d),
+      8,
+      false,
+    );
     if (anchor != null) {
       final tip = (anchor.dx - x).clamp(22 - width / 2, width / 2 - 22) + x;
       final pointer = Path()
@@ -424,7 +440,7 @@ class _Frame {
       c.drawLine(
         const Offset(27, 574),
         const Offset(333, 574),
-        bar..color = const Color(0xff425560),
+        bar..color = _night?.outlineVariant ?? const Color(0xff425560),
       );
       c.drawLine(
         const Offset(27, 574),
@@ -543,10 +559,10 @@ class _Frame {
   }
 
   void contours() {
-    wash([const Color(0xff0d333c), _ink], [0, 1]);
+    wash([_night?.secondaryContainer ?? const Color(0xff0d333c), _ink], [0, 1]);
     final line = Paint()
       ..style = PaintingStyle.stroke
-      ..color = const Color(0x2353d7c1)
+      ..color = _night?.secondary.withAlpha(0x35) ?? const Color(0x2353d7c1)
       ..strokeWidth = .65;
     for (var i = 0; i < 38; i++) {
       final y = 55 + i * 13.0 + 16 * math.sin(i / 6 + t / 4);
@@ -584,6 +600,7 @@ class _Frame {
           center,
           path.meters,
           angle,
+          filter: _mapFilter,
         );
         final point = overlay(project, 1 - intro, photoPoint, street: true);
         if (street >= .5) anchor = point;
@@ -630,22 +647,22 @@ class _Frame {
     if (terrain != null) {
       wash(
         [
-          const Color(0xff478fbe),
-          const Color(0xffc7dce5),
-          const Color(0xffffd6a4),
+          _day?.secondary ?? const Color(0xff478fbe),
+          _day?.secondaryContainer ?? const Color(0xffc7dce5),
+          _day?.tertiaryContainer ?? const Color(0xffffd6a4),
         ],
         [0, .17, .29],
       );
-      terrain.draw(c, project);
+      terrain.draw(c, project, filter: _mapFilter);
     } else {
       contours();
     }
     wash(
       [
-        const Color(0xb0081b25),
-        const Color(0x49ffddac),
-        const Color(0x0006131c),
-        const Color(0x0006131c),
+        _night?.surface.withAlpha(0xb0) ?? const Color(0xb0081b25),
+        _night?.copper.withAlpha(0x49) ?? const Color(0x49ffddac),
+        _night?.surface.withAlpha(0) ?? const Color(0x0006131c),
+        _night?.surface.withAlpha(0) ?? const Color(0x0006131c),
         _ink,
       ],
       [0, .23, .36, .69, .93],
@@ -679,19 +696,21 @@ class _Frame {
       c.drawPath(
         minor,
         paint
-          ..color = const Color(0x69f3efe0)
+          ..color =
+              _day?.primaryContainer.withAlpha(0x69) ?? const Color(0x69f3efe0)
           ..strokeWidth = .75,
       );
       c.drawPath(
         major,
         paint
-          ..color = const Color(0x63394d53)
+          ..color = _day?.onPrimary.withAlpha(0x63) ?? const Color(0x63394d53)
           ..strokeWidth = 2.4,
       );
       c.drawPath(
         major,
         paint
-          ..color = const Color(0xa6fff6d8)
+          ..color =
+              _day?.tertiaryContainer.withAlpha(0xa6) ?? const Color(0xa6fff6d8)
           ..strokeWidth = 1.35,
       );
     }
@@ -748,25 +767,25 @@ class _Frame {
     c.drawPath(
       route,
       brush
-        ..color = const Color(0xfff6fbf7)
+        ..color = _day?.primaryContainer ?? const Color(0xfff6fbf7)
         ..strokeWidth = street ? 9 : 6,
     );
     c.drawPath(
       route,
       brush
-        ..color = film.brand?.route ?? const Color(0xff006857)
+        ..color = _day?.secondary ?? const Color(0xff006857)
         ..strokeWidth = street ? 6 : 3.5,
     );
     c.drawPath(
       traveled,
       brush
-        ..color = const Color(0xffeff8f6)
+        ..color = _day?.primary ?? const Color(0xffeff8f6)
         ..strokeWidth = street ? 9 : 6,
     );
     c.drawPath(
       traveled,
       brush
-        ..color = const Color(0xff607d81)
+        ..color = _day?.onPrimaryContainer ?? const Color(0xff607d81)
         ..strokeWidth = street ? 6 : 3.5,
     );
     void dot(Offset v, Color color, double r) {
@@ -794,14 +813,13 @@ class _Frame {
         Offset.zero,
         14,
         Paint()
-          ..color =
-              film.brand?.marker?.withAlpha(0x44) ?? const Color(0x44be4a16),
+          ..color = _day?.copper.withAlpha(0x44) ?? const Color(0x44be4a16),
       );
       c.drawCircle(Offset.zero, 11, Paint()..color = _white);
       c.drawCircle(
         Offset.zero,
         9.5,
-        Paint()..color = film.brand?.marker ?? const Color(0xffb34513),
+        Paint()..color = _day?.copper ?? const Color(0xffb34513),
       );
       c.drawPath(
         Path()
@@ -831,10 +849,10 @@ class _Frame {
     final rims = [
       _mint,
       _copper,
-      Color(0xffa1d9ff),
-      Color(0xffffd78d),
-      Color(0xffd5c1ff),
-      Color(0xfff9f8f2),
+      _night?.onSecondaryContainer ?? const Color(0xffa1d9ff),
+      _night?.onTertiaryContainer ?? const Color(0xffffd78d),
+      _night?.onPrimaryContainer ?? const Color(0xffd5c1ff),
+      _night?.onPrimary ?? const Color(0xfff9f8f2),
     ];
     final tags = <({int owner, Offset point, Offset badge, Color rim})>[];
     final count = math.min(rims.length, path.riders.length);
