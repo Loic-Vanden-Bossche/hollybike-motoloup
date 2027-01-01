@@ -394,6 +394,130 @@ void main() {
   }
 
   testWidgets(
+    'La progression et l’annulation restent visibles après un défilement',
+    (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(320, 565);
+      addTearDown(tester.view.reset);
+      final gate = Completer<Map<String, dynamic>>();
+      final shelf =
+          OfflineLibrary(
+              api: (_, [payload]) => gate.future,
+              live: () async => false,
+              directory: () async => dir,
+            )
+            ..root = dir
+            ..ready = true;
+      addTearDown(shelf.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 565),
+              textScaler: TextScaler.linear(1.9),
+            ),
+            child: OfflinePage(library: shelf, event: 19),
+          ),
+        ),
+      );
+      final start = find.text('Télécharger la sortie');
+      await tester.scrollUntilVisible(
+        start,
+        190,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      final cancel = find.byTooltip('Annuler le téléchargement');
+      expect(cancel.hitTestable(), findsOneWidget);
+      await tester.tap(cancel);
+      gate.completeError(const SocketException('off'));
+      for (var i = 0; i < 30 && shelf.downloading != null; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Téléchargement annulé.').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 1.9)]) {
+    testWidgets('Une copie, sa date et le choix d’étape sans réseau · $width', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = Size(width, 844);
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final pack = await tester.runAsync(prepare);
+      pack!.data['bytes'] = 36500;
+      pack.data['saved'] = fake.time;
+      library.message = null;
+      fake.network = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: HollyTheme.club(Brightness.dark, {
+            'accent': '#61d6c6',
+            'action': '#ffb261',
+          }),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(scale),
+              disableAnimations: true,
+            ),
+            child: RepaintBoundary(key: key, child: child),
+          ),
+          initialRoute: '/downloads',
+          routes: {'/downloads': (_) => DownloadsPage(library: library)},
+          home: const SizedBox(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final suffix = width == 390 ? '' : '-etroit';
+      expect(find.textContaining('36,5 ko'), findsOneWidget);
+      expect(find.textContaining('Copie du'), findsOneWidget);
+      await capture(tester, key, 'sorties-hors-ligne$suffix');
+      await tester.tap(find.text('Traversée de la Chartreuse'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await waitForAtlas(tester);
+      await capture(tester, key, 'copie-hors-ligne$suffix');
+      expect(find.text('Actualiser la copie'), findsOneWidget);
+      final stage = find.textContaining('Itinéraire ·');
+      await tester.ensureVisible(stage);
+      await tester.pumpAndSettle();
+      await waitForAtlas(tester);
+      if (width == 390) {
+        expect(
+          find.text('Guidage hors connexion').hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Enregistrer mon trajet').hitTestable(),
+          findsOneWidget,
+        );
+      }
+      await capture(tester, key, 'ride-hors-ligne$suffix');
+      await tester.tap(find.text('1 · Le Granier'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 · Les Bauges'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await waitForAtlas(tester);
+      expect(find.text('Arrivée · Annecy'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
     'Le programme complet ouvre le tracé de la journée choisie sans réseau',
     (tester) async {
       weekend();

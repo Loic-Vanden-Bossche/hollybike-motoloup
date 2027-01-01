@@ -130,6 +130,7 @@ void main() {
       }
       expect(find.text('Guider hors connexion'), findsOneWidget);
       expect(find.textContaining('Aucune confirmation'), findsOneWidget);
+      await t.pumpAndSettle();
       await capture(t, key, 'plan-hors-connexion');
       await t.pumpWidget(const SizedBox());
     },
