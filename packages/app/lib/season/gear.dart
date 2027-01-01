@@ -11,7 +11,18 @@ const _parts = {
 int _cents(num value) => (value * 100).round();
 
 extension _Gear on _SeasonState {
+  Future<String?> _saveGear(int revision, JsonMap change) async {
+    if (!mounted) return null;
+    if (revision != data['revision']) {
+      return 'Le carnet a changé. Vérifiez la monture avant de reprendre cette modification.';
+    }
+    return await submit({...change, 'revision': revision})
+        ? null
+        : 'Enregistrement non confirmé. Votre saisie reste ici. Vérifiez les informations et la connexion avant de réessayer.';
+  }
+
   Future<void> cycle([JsonMap? profile]) async {
+    final revision = data['revision'] as int;
     final b = <String, dynamic>{
       'name': '',
       'activity': 'road',
@@ -69,15 +80,18 @@ extension _Gear on _SeasonState {
               cycles.containsKey("c:${b['activity']}:${b['name']}")
           ? 'Cette monture existe déjà.'
           : null,
+      save: () {
+        final payload = JsonMap.of(b)
+          ..['key'] = "c:${b['activity']}:${b['name']}";
+        if (b['electric'] != true) {
+          payload.remove('capacity');
+          payload.remove('estimate');
+        }
+        return _saveGear(revision, {'action': 'bike', 'bike': payload});
+      },
     );
-    if (!ok || !mounted) return;
-    b['key'] = "c:${b['activity']}:${b['name']}";
-    if (b['electric'] != true) {
-      b.remove('capacity');
-      b.remove('estimate');
-    }
-    if (await submit({'action': 'bike', 'bike': b}) && mounted) {
-      update(() => bike = b['key']);
+    if (ok && mounted) {
+      update(() => bike = "c:${b['activity']}:${b['name']}");
     }
   }
 
@@ -136,6 +150,7 @@ extension _Gear on _SeasonState {
                     icon: const Icon(Icons.build_outlined),
                     onPressed: () => update(() {
                       bike = b['key'];
+                      archived = false;
                       tab = 'Composants';
                     }),
                     label: const Text('Composants'),
@@ -157,6 +172,7 @@ extension _Gear on _SeasonState {
   );
 
   Future<void> component(String action, String initial, [JsonMap? item]) async {
+    final revision = data['revision'] as int;
     final choices = Map.of(bikeNames);
     if (action == 'move') choices.remove(initial);
     final model = <String, dynamic>{
@@ -245,17 +261,38 @@ extension _Gear on _SeasonState {
         _ => Icons.build_outlined,
       },
       subtitle: item == null ? null : "${item['name']} · ${bikeNames[initial]}",
-      validate: () =>
-          item != null && action != 'service' && model['at'] <= item['since']
-          ? 'Choisissez une date après la dernière pose.'
-          : null,
+      validate: () {
+        if (item == null) return null;
+        if (action == 'service') {
+          final first =
+              _list(item['moves']).firstOrNull?['at'] ?? item['since'];
+          return model['at'] < first
+              ? 'La première pose date du ${_date(first)}. Choisissez une date à partir de cette pose.'
+              : null;
+        }
+        if (model['at'] <= item['since']) {
+          return 'Choisissez une date après la dernière pose du ${_date(item['since'])}.';
+        }
+        if (action == 'retire' &&
+            _list(item['services']).any((s) => s['at'] > model['at'])) {
+          return 'Le retrait ne peut pas précéder la dernière intervention.';
+        }
+        return null;
+      },
+      save: () {
+        // Convert units on a copy so a failed submission can be edited and retried.
+        final payload = JsonMap.of(model);
+        final km = payload.remove('km');
+        final euros = payload.remove('euros');
+        return _saveGear(revision, {
+          'action': action,
+          ...payload,
+          if (km != null) 'limitMeters': km * 1000,
+          if (euros != null) 'cost': _cents(euros),
+        });
+      },
     );
-    if (!ok || !mounted) return;
-    if (model['km'] != null) model['limitMeters'] = model['km'] * 1000;
-    if (model['euros'] != null) model['cost'] = _cents(model['euros']);
-    model.remove('km');
-    model.remove('euros');
-    if (await submit({'action': action, ...model}) && mounted) {
+    if (ok && mounted) {
       update(() {
         bike = model['bike'] ?? initial;
         archived = action == 'retire';
@@ -307,10 +344,24 @@ extension _Gear on _SeasonState {
         for (final p in items)
           ClubCard(
             p['name'],
+            key: ValueKey(p['id']),
+            icon: archived
+                ? Icons.inventory_2_outlined
+                : switch (p['kind']) {
+                    'battery' => Icons.battery_charging_full_rounded,
+                    'chain' => Icons.link_rounded,
+                    'wheel' || 'tire' => Icons.tire_repair_rounded,
+                    _ => Icons.build_circle_outlined,
+                  },
             children: [
               Text(
-                "${_parts[p['kind']]} · ${names[current]} depuis le ${_date(p['since'], day: true)}",
+                "${_parts[p['kind']]} · ${names[current]} · ${archived ? 'Pose le' : 'Depuis le'} ${_date(p['since'], day: true)}",
               ),
+              if (p['until'] != null)
+                _SeasonFact(
+                  Icons.archive_outlined,
+                  "Retirée le ${_date(p['until'])}",
+                ),
               _SeasonStats([
                 ('Distance', _km(p['meters'])),
                 ('Durée', _time(p['seconds'])),
@@ -321,6 +372,7 @@ extension _Gear on _SeasonState {
                   p['meters'],
                   p['limitMeters'],
                   _km(p['limitMeters']),
+                  (meters) => meters < 1000 ? '$meters m' : _km(meters),
                 ),
               if (p['limitHours'] != null)
                 _gauge(
@@ -328,46 +380,34 @@ extension _Gear on _SeasonState {
                   p['seconds'],
                   p['limitHours'] * 3600,
                   "${p['limitHours']} h",
+                  _time,
                 ),
               ExpansionTile(
+                leading: Icon(
+                  Icons.history_rounded,
+                  color: Theme.of(context).colorScheme.secondary,
+                ),
                 tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 6),
                 title: const Text('Historique et factures'),
-                children: [
-                  for (final m in _list(p['moves']))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(names[m['bike']] ?? 'Monture précédente'),
-                      subtitle: Text(_date(m['at'])),
-                    ),
-                  for (final s in _list(p['services']))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(s['text']),
-                      subtitle: Text(
-                        [
-                          _date(s['at']),
-                          if (s['cost'] != null) formatEventMoney(s['cost']),
-                          if (s['invoice'] != null) s['invoice'],
-                        ].join(' · '),
-                      ),
-                    ),
-                  if (p['until'] != null)
-                    Text("Retirée le ${_date(p['until'])}"),
-                ],
+                children: _history(p, names),
               ),
               if (!archived) ...[
-                OutlinedButton(
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.handyman_outlined),
                   onPressed: () => component('service', current, p),
-                  child: const Text('Ajouter une intervention'),
+                  label: const Text('Ajouter une intervention'),
                 ),
                 if (names.length > 1)
-                  TextButton(
+                  TextButton.icon(
+                    icon: const Icon(Icons.swap_horiz_rounded),
                     onPressed: () => component('move', current, p),
-                    child: const Text('Transférer cette pièce'),
+                    label: const Text('Transférer cette pièce'),
                   ),
-                TextButton(
+                TextButton.icon(
+                  icon: const Icon(Icons.archive_outlined),
                   onPressed: () => component('retire', current, p),
-                  child: const Text('Retirer la pièce'),
+                  label: const Text('Retirer la pièce'),
                 ),
               ],
             ],
@@ -376,18 +416,61 @@ extension _Gear on _SeasonState {
     );
   }
 
-  Widget _gauge(String label, int used, int limit, String end) => Column(
+  List<Widget> _history(JsonMap part, Map<String, String> names) {
+    final events = [..._list(part['moves']), ..._list(part['services'])]
+      ..sort((a, b) => (b['at'] as int).compareTo(a['at']));
+    return [
+      for (final entry in events)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 5,
+            children: [
+              Text(
+                entry['text'] ??
+                    "Pose · ${names[entry['bike']] ?? 'Monture précédente'}",
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              _SeasonFact(
+                Icons.calendar_today_outlined,
+                [
+                  _date(entry['at']),
+                  if (entry['cost'] != null) formatEventMoney(entry['cost']),
+                ].join(' · '),
+              ),
+              if ((entry['invoice'] as String?)?.isNotEmpty == true)
+                _SeasonFact(
+                  Icons.receipt_long_outlined,
+                  "Facture · ${entry['invoice']}",
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Widget _gauge(
+    String label,
+    int used,
+    int limit,
+    String end,
+    String Function(int) format,
+  ) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
-      if (used >= limit)
+      if (archived)
+        Text('$label · $end')
+      else if (used >= limit)
         _SeasonFact(
           Icons.warning_amber_rounded,
           '$label · $end · Échéance atteinte',
         )
       else
-        Text('$label · $end'),
+        Text('Échéance · $end · Reste ${format(limit - used)}'),
       LinearProgressIndicator(
+        semanticsLabel: '$label · $end',
         value: limit > 0 ? (used / limit).clamp(0, 1) : 1,
         color: used >= limit
             ? Theme.of(context).colorScheme.tertiary
@@ -415,7 +498,8 @@ extension _Gear on _SeasonState {
     ],
   );
 
-  Future<void> addReading(JsonMap mount) async {
+  Future<void> addReading(JsonMap mount, JsonMap? previous) async {
+    final revision = data['revision'] as int;
     final moto = mount['activity'] == 'moto';
     final model = <String, dynamic>{
       'id': 0,
@@ -423,11 +507,16 @@ extension _Gear on _SeasonState {
       'at': DateTime.now().millisecondsSinceEpoch,
       'full': moto,
     };
-    final ok = await _edit(
+    await _edit(
       context,
       'Ajouter un relevé',
       'Enregistrer le relevé',
       (refresh) => [
+        if (previous != null)
+          _SeasonFact(
+            Icons.history_rounded,
+            "Dernier relevé · ${_date(previous['at'])} · ${_value(previous['odometer'], 'km')}",
+          ),
         _when(model, 'at', refresh),
         _number(
           model,
@@ -460,7 +549,7 @@ extension _Gear on _SeasonState {
         _number(
           model,
           'forecast',
-          'Autonomie prévue au départ (km, facultatif)',
+          'Autonomie prévue (km, facultatif)',
           decimal: true,
           optional: true,
           max: 50000,
@@ -470,13 +559,25 @@ extension _Gear on _SeasonState {
           ? Icons.local_gas_station_outlined
           : Icons.electric_bike_rounded,
       subtitle: mount['name'],
-      validate: () => !moto && model['before'] >= model['after']
-          ? 'Le niveau après recharge doit augmenter.'
-          : null,
+      validate: () {
+        if (previous != null) {
+          if (model['at'] <= previous['at']) {
+            return "Choisissez une date après le relevé du ${_date(previous['at'])}.";
+          }
+          if (model['odometer'] < previous['odometer']) {
+            return "Le compteur doit atteindre au moins ${_value(previous['odometer'], 'km')}.";
+          }
+        }
+        return !moto && model['before'] >= model['after']
+            ? 'Le niveau après recharge doit augmenter.'
+            : null;
+      },
+      save: () {
+        final reading = JsonMap.of(model);
+        reading['cost'] = _cents(reading.remove('euros'));
+        return _saveGear(revision, {'action': 'reading', 'reading': reading});
+      },
     );
-    if (!ok || !mounted) return;
-    model['cost'] = _cents(model.remove('euros'));
-    await submit({'action': 'reading', 'reading': model});
   }
 
   Widget energy() {
@@ -500,6 +601,7 @@ extension _Gear on _SeasonState {
         _list(data['readings']).where((r) => r['bike'] == current).toList()
           ..sort((a, b) => (b['at'] as int).compareTo(a['at']));
     final unit = moto ? 'L/100 km' : 'Wh/km';
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
     return ClubList(
       children: [
         ClubCard(
@@ -517,37 +619,47 @@ extension _Gear on _SeasonState {
                   : Icons.electric_bike_rounded,
             ),
             _SeasonStats([
-              ('Dépenses', formatEventMoney(stats?['spent'] ?? 0)),
+              ('Dépenses totales', formatEventMoney(stats?['spent'] ?? 0)),
               if (stats?['rate'] != null)
-                ('Moyenne', _value(stats!['rate'], unit, 2)),
+                (
+                  largeText ? 'Dernière moyenne ($unit)' : 'Dernière moyenne',
+                  _value(stats!['rate'], largeText ? '' : unit, 2),
+                ),
             ]),
             if (stats?['rate'] != null) ...[
               _SeasonFact(
                 Icons.receipt_long_outlined,
                 "${stats!['count']} relevés sur ${_value(stats['distance'], 'km')}",
               ),
-              _SeasonFact(
-                Icons.route_outlined,
-                "Autonomie estimée · ${_value(stats['range'], 'km')}",
-              ),
+              if (stats['range'] != null)
+                _SeasonFact(
+                  Icons.route_outlined,
+                  "Autonomie estimée · ${_value(stats['range'], 'km')}",
+                )
+              else if (!moto)
+                const _SeasonFact(
+                  Icons.battery_charging_full_rounded,
+                  'Renseignez la capacité de la batterie dans Matériel pour estimer l’autonomie.',
+                ),
               if (stats['delta'] != null)
                 _SeasonFact(
                   Icons.compare_arrows_rounded,
                   "Écart avec la prévision · ${_delta(0, stats['delta'], 'km')}",
                 ),
-              OutlinedButton(
+              OutlinedButton.icon(
+                icon: const Icon(Icons.tune_rounded),
                 onPressed: () async {
                   if (await _confirm(
                         context,
                         'Ajuster le profil ?',
-                        "${mount['name']} · ${_value(mount['estimate'], unit, 2)} → ${_value(stats['rate'], unit, 2)}. L’historique reste inchangé.",
+                        "${mount['name']} · ${mount['estimate'] == null ? '' : '${_value(mount['estimate'], unit, 2)} → '}${_value(stats['rate'], unit, 2)}. L’historique reste inchangé.",
                         'Confirmer',
                       ) &&
                       mounted) {
                     await submit({'action': 'adjust', 'bike': mount});
                   }
                 },
-                child: const Text('Ajuster le profil'),
+                label: const Text('Ajuster le profil'),
               ),
             ] else
               Text(
@@ -557,7 +669,7 @@ extension _Gear on _SeasonState {
               ),
             FilledButton.icon(
               icon: const Icon(Icons.add_rounded),
-              onPressed: () => addReading(mount),
+              onPressed: () => addReading(mount, entries.firstOrNull),
               label: const Text('Ajouter un relevé'),
             ),
           ],
@@ -567,7 +679,8 @@ extension _Gear on _SeasonState {
             'Coût estimé par trajet',
             children: [
               for (final cost in _list(stats?['trips']))
-                Text(
+                _SeasonFact(
+                  Icons.route_outlined,
                   "${records.where((r) => r['key'] == cost['key']).firstOrNull?['name'] ?? 'Trajet'} · ${formatEventMoney(cost['cost'])}",
                 ),
             ],
@@ -575,20 +688,42 @@ extension _Gear on _SeasonState {
         for (final entry in entries)
           ClubCard(
             _date(entry['at']),
+            icon: moto
+                ? Icons.local_gas_station_outlined
+                : Icons.battery_charging_full_rounded,
             children: [
-              Text(
+              _SeasonFact(
+                Icons.speed_rounded,
                 "${_value(entry['odometer'], 'km')} · ${formatEventMoney(entry['cost'])}",
               ),
-              Text(
-                "${_value(entry['amount'], moto ? 'L' : 'Wh', 2)} · ${moto ? (entry['full'] == true ? 'Plein complet' : 'Plein partiel') : '${entry['before']} → ${entry['after']} %'}",
+              _SeasonFact(
+                moto ? Icons.water_drop_outlined : Icons.bolt_rounded,
+                [
+                  if (entry['amount'] != null)
+                    _value(entry['amount'], moto ? 'L' : 'Wh', 2),
+                  if (moto)
+                    entry['full'] == true ? 'Plein complet' : 'Plein partiel'
+                  else
+                    "${entry['before']} % → ${entry['after']} %",
+                ].join(' · '),
               ),
-              TextButton(
+              if (entry['forecast'] != null)
+                _SeasonFact(
+                  Icons.route_outlined,
+                  "Autonomie prévue · ${_value(entry['forecast'], 'km')}",
+                ),
+              TextButton.icon(
+                icon: const Icon(Icons.delete_outline_rounded),
+                style: TextButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
                 onPressed: () async {
-                  if (await _confirm(
+                  if (await confirmClub(
                         context,
                         'Supprimer le relevé ?',
-                        'Les coûts et les moyennes seront recalculés.',
+                        "${mount['name']} · ${_date(entry['at'])} · ${formatEventMoney(entry['cost'])}. Les coûts et les moyennes seront recalculés.",
                         'Supprimer',
+                        destructive: true,
                       ) &&
                       mounted) {
                     await submit({
@@ -597,7 +732,7 @@ extension _Gear on _SeasonState {
                     });
                   }
                 },
-                child: const Text('Supprimer'),
+                label: const Text('Supprimer le relevé'),
               ),
             ],
           ),

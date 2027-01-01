@@ -288,16 +288,27 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Future<void> page(WidgetTester t, String tab, {JsonMap? data}) => render(
+  Future<void> page(
+    WidgetTester t,
+    String tab, {
+    JsonMap? data,
+    ClubSubmit? save,
+    ThemeData? theme,
+    Size size = const Size(390, 844),
+    double scale = 1,
+  }) => render(
     t,
     SeasonView(
       initial: tab,
       data: data ?? season(),
-      submit: submit,
+      submit: save ?? submit,
       fetch: (path, [body]) async => comparison,
       bytes: (_) async => Uint8List(0),
       preview: (_) async => {},
     ),
+    theme: theme,
+    size: size,
+    scale: scale,
   );
   Future<void> team(
     WidgetTester t,
@@ -506,12 +517,161 @@ void main() {
     'component transfer asks for source, destination and confirmation',
     (t) async {
       await page(t, 'Composants');
+      expect(find.textContaining('Reste 843,80 km'), findsOneWidget);
       await capture(t, key, 'season-components');
+      await tap(t, 'Historique et factures');
+      await t.ensureVisible(find.text('Pose · Opale'));
+      await t.pumpAndSettle();
+      expect(
+        t.getTopLeft(find.text('Facture · AT-2026')).dy,
+        lessThan(t.getTopLeft(find.text('Pose · Opale')).dy),
+      );
+      await capture(t, key, 'season-history');
+      await tap(t, 'Historique et factures');
       await tap(t, 'Transférer cette pièce');
+      await capture(t, key, 'season-transfer');
       expect(sent, isEmpty);
       await tap(t, 'Confirmer le transfert');
       expect(sent.single['bike'], other);
       expect(sent.single['from'], bike);
+    },
+  );
+  testWidgets('a component cannot be serviced before its first installation', (
+    t,
+  ) async {
+    final data = season();
+    final part = data['components'].first;
+    part['since'] = start;
+    part['moves'].first['at'] = start;
+    part['services'].clear();
+    await page(t, 'Composants', data: data);
+    await tap(t, 'Ajouter une intervention');
+    await t.enterText(find.byType(TextFormField).first, 'Réglage');
+    await tap(t, 'Enregistrer');
+    expect(find.textContaining('La première pose date du'), findsOneWidget);
+    expect(sent, isEmpty);
+  });
+  testWidgets(
+    'a failed component service keeps its amount and private invoice',
+    (t) async {
+      await page(
+        t,
+        'Composants',
+        save: (body) async {
+          sent.add(body);
+          return sent.length > 1;
+        },
+      );
+      await tap(t, 'Ajouter une intervention');
+      final inputs = find.byType(TextFormField);
+      await t.enterText(inputs.at(0), 'Changement de rayon');
+      await t.enterText(inputs.at(1), '20,75');
+      await t.enterText(inputs.at(2), 'FA-291');
+      await tap(t, 'Enregistrer');
+      expect(
+        find.textContaining('Enregistrement non confirmé'),
+        findsOneWidget,
+      );
+      expect(find.text('20,75'), findsOneWidget);
+      await tap(t, 'Enregistrer');
+      expect(sent, hasLength(2));
+      expect(sent.last, sent.first);
+      expect(sent.last['cost'], 2075);
+      expect(sent.last['invoice'], 'FA-291');
+      expect(sent.last.containsKey('euros'), isFalse);
+    },
+  );
+  testWidgets(
+    'a reading checks the previous odometer and keeps the entry for retry',
+    (t) async {
+      await page(
+        t,
+        'Consommation',
+        save: (body) async {
+          sent.add(body);
+          return sent.length > 1;
+        },
+      );
+      await tap(t, 'Ajouter un relevé');
+      await capture(t, key, 'season-reading');
+      expect(find.textContaining('Dernier relevé'), findsOneWidget);
+      final inputs = find.byType(TextFormField);
+      await t.enterText(inputs.at(0), '1300');
+      await t.enterText(inputs.at(2), '1,25');
+      await t.enterText(inputs.at(3), '30');
+      await t.enterText(inputs.at(4), '80');
+      await tap(t, 'Enregistrer le relevé');
+      expect(find.textContaining('au moins 1340 km'), findsOneWidget);
+      expect(sent, isEmpty);
+      await t.enterText(inputs.at(0), '1405');
+      await tap(t, 'Enregistrer le relevé');
+      expect(
+        find.textContaining('Enregistrement non confirmé'),
+        findsOneWidget,
+      );
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap(t, 'Continuer la saisie');
+      expect(find.text('1,25'), findsOneWidget);
+      await tap(t, 'Enregistrer le relevé');
+      expect(sent, hasLength(2));
+      expect(sent.last, sent.first);
+      expect(sent.last['reading']['odometer'], 1405);
+      expect(sent.last['reading']['cost'], 125);
+      expect(sent.last['reading']['amount'], isNull);
+    },
+  );
+  testWidgets(
+    'archived components and readings remain readable on a narrow phone',
+    (t) async {
+      final data = season();
+      final part = data['components'].first;
+      part['retired'] = true;
+      part['until'] = start - 500000000;
+      await page(
+        t,
+        'Composants',
+        data: data,
+        size: const Size(320, 640),
+        scale: 1.9,
+        theme: HollyTheme.forClub(Brightness.light, presetClub('glacier')),
+      );
+      await tap(t, 'Voir les pièces retirées');
+      await tap(t, 'Historique et factures');
+      expect(find.textContaining('Retirée le'), findsOneWidget);
+      expect(find.textContaining('Reste '), findsNothing);
+      expect(find.text('Transférer cette pièce'), findsNothing);
+      await t.ensureVisible(find.text('Facture · AT-2026'));
+      await t.pumpAndSettle();
+      await capture(t, key, 'season-archive-compact');
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      await page(
+        t,
+        'Consommation',
+        size: const Size(320, 640),
+        scale: 1.9,
+        theme: HollyTheme.forClub(Brightness.dark, presetClub('grenat')),
+      );
+      await capture(t, key, 'season-energy-compact');
+      await t.scrollUntilVisible(
+        find.text('Supprimer le relevé'),
+        280,
+        scrollable: find
+            .descendant(
+              of: find.byType(ClubList),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tap(t, 'Supprimer le relevé');
+      expect(
+        find.textContaining('Les coûts et les moyennes seront recalculés.'),
+        findsOneWidget,
+      );
+      await tap(t, 'Annuler');
+      expect(sent, isEmpty);
+      expect(t.takeException(), isNull);
     },
   );
   testWidgets('observed rate is only applied after confirmation', (t) async {
