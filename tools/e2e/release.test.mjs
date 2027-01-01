@@ -40,11 +40,29 @@ test('release gates block publication on failure or cancellation', () => {
   for (const [index, stage] of stages.entries()) {
     const job = release[stage]
     if (index) expect([].concat(job.needs)).toContain(stages[index - 1])
-    expect(job.if).toBeUndefined()
+    expect(job.if).toBe(index ? undefined : '${{ !inputs.resume_play }}')
     expect(job['continue-on-error']).toBeUndefined()
     for (const step of job.steps ?? []) expect(step['continue-on-error']).toBeUndefined()
   }
   expect(config('release').concurrency['cancel-in-progress']).toBe(false)
+})
+
+test('only the pinned Android bundle can be recovered independently of a full release', () => {
+  const input = config('release').on.workflow_dispatch.inputs.resume_play
+  expect(input.type).toBe('boolean')
+  expect(input.default).toBe(false)
+  const recovery = release['resume-android']
+  expect(recovery.if).toBe('inputs.resume_play')
+  expect(recovery.permissions).toEqual({actions: 'read', contents: 'read'})
+  expect(recovery.steps).toHaveLength(3)
+  const [checkout, verify, publish] = recovery.steps
+  expect(checkout.with['persist-credentials']).toBe(false)
+  expect(JSON.stringify([checkout, verify])).not.toContain('secrets.')
+  expect(verify.run).toContain('"$EXPECTED_SHA" == "$GITHUB_SHA"')
+  expect(verify.run).toContain('source_sha=ab65e7b23fb7a89243b5d01836f1ecf6fe178c19')
+  expect(verify.run).toContain('git diff --exit-code --quiet "$source_sha" HEAD -- packages .github/play/2.11.0')
+  expect(verify.run).toContain('62bf013019727999d930001a6950c7780fba988c1c2c909a4dc016e98fbc9939  verified.aab')
+  expect(publish.run).toBe('node .github/scripts/play-recovery.mjs')
 })
 
 test('checks and builds start together and fail fast within the same release', () => {
@@ -189,7 +207,10 @@ test('only an explicit single-file request at the tip of main passes validation'
   })
   expect(validate()).toEqual({code: 0, output: 'value=2.1.5'})
   expect(validate({VALUE: 'check', SUBJECT: 'chore(release): request check'}).output).toBe('value=check')
+  expect(validate({VALUE: 'resume-play-2.11.0', SUBJECT: 'chore(release): request resume-play-2.11.0'}))
+    .toEqual({code: 0, output: 'value=resume-play-2.11.0'})
   for (const invalid of [{BEFORE: 'other'}, {LATEST: 'newer'}, {SUBJECT: 'fix: update'},
+    {VALUE: 'resume-play-2.11.1', SUBJECT: 'chore(release): request resume-play-2.11.1'},
     {FILES: '.github/release-request\nREADME.md'}, {VALUE: '2.1.5\nother=1'}]) {
     expect(validate(invalid).code).not.toBe(0)
   }
@@ -208,6 +229,9 @@ test('the isolated dispatch job uses a temporary token and check cannot deploy',
   })
   const base = 'api --method POST repos/example/app/actions/workflows/'
   expect(run('check')).toEqual({code: 0, output: base + 'release-request.yml/dispatches -f ref=main'})
+  expect(run('resume-play-2.11.0')).toEqual({code: 0, output: base +
+    'release.yml/dispatches -f ref=main -f inputs[version]=2.11.0 -f inputs[expected_sha]=tested -f inputs[resume_play]=true'})
+  expect(run('resume-play-2.11.1').code).not.toBe(0)
   expect(run('2.1.5')).toEqual({code: 0, output: base +
     'release.yml/dispatches -f ref=main -f inputs[version]=2.1.5 -f inputs[expected_sha]=tested'})
   expect(run('2.1.5', '').code).not.toBe(0)

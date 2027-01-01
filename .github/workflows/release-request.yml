@@ -44,7 +44,7 @@ jobs:
           [[ "$(git diff --name-only "$BEFORE" HEAD)" == "$file" ]] || exit 1
           [[ -f "$file" && ! -L "$file" ]] || exit 1
           request=$(cat "$file")
-          [[ "$request" == check || "$request" =~ ^[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || exit 1
+          [[ "$request" == check || "$request" == resume-play-2.11.0 || "$request" =~ ^[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || exit 1
           [[ "$(git show -s --format=%s HEAD)" == "chore(release): request $request" ]] || exit 1
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || {
             echo "::error::This request no longer points to the current main commit"
@@ -70,6 +70,9 @@ jobs:
           api="repos/$GITHUB_REPOSITORY/actions/workflows"
           if [[ "$REQUEST" == check ]]; then
             gh api --method POST "$api/release-request.yml/dispatches" -f ref=main
+          elif [[ "$REQUEST" == resume-play-2.11.0 ]]; then
+            gh api --method POST "$api/release.yml/dispatches" -f ref=main \
+              -f 'inputs[version]=2.11.0' -f "inputs[expected_sha]=$GITHUB_SHA" -f 'inputs[resume_play]=true'
           elif [[ "$REQUEST" =~ ^[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
             gh api --method POST "$api/release.yml/dispatches" -f ref=main \
               -f "inputs[version]=$REQUEST" -f "inputs[expected_sha]=$GITHUB_SHA"
